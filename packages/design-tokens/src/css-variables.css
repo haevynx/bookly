@@ -1,0 +1,93 @@
+/**
+ * Bookly Shared Design Tokens — CSS Custom Properties (Web)
+ * Synchronized 1:1 with packages/design-tokens/src/colors.ts, typography.ts, spacing.ts & motion.ts.
+ */
+
+:root {
+  /* Backgrounds & Surfaces */
+  --bookly-bg-canvas: #fafaf9;
+  --bookly-bg-subtle: #f5f4f1;
+  --bookly-bg-muted: #eceae4;
+  --bookly-surface: #ffffff;
+  --bookly-surface-elevated: #ffffff;
+  --bookly-surface-overlay: rgba(22, 21, 20, 0.48);
+
+  /* Borders */
+  --bookly-border-subtle: #eceae4;
+  --bookly-border-default: #e5e2dc;
+  --bookly-border-strong: #d4d0c8;
+  --bookly-border-focus: #a94624;
+
+  /* Text */
+  --bookly-text-primary: #161514;
+  --bookly-text-secondary: #57534c;
+  --bookly-text-muted: #767168;
+  --bookly-text-inverse: #ffffff;
+  --bookly-text-brand: #a94624;
+
+  /* Brand & Interactive */
+  --bookly-primary: #161514;
+  --bookly-primary-hover: #262421;
+  --bookly-primary-foreground: #ffffff;
+  --bookly-accent: #a94624;
+  --bookly-accent-hover: #8d381b;
+  --bookly-accent-soft: #fdf4f0;
+  --bookly-accent-foreground: #ffffff;
+  --bookly-secondary: #395c51;
+  --bookly-secondary-soft: #f2f6f4;
+
+  /* Status */
+  --bookly-success: #15803d;
+  --bookly-success-soft: #f0fdf4;
+  --bookly-warning: #b45309;
+  --bookly-warning-soft: #fffbeb;
+  --bookly-error: #b91c1c;
+  --bookly-error-soft: #fef2f2;
+  --bookly-info: #1d4ed8;
+  --bookly-info-soft: #eff6ff;
+
+  /* Motion */
+  --bookly-dur-micro: 120ms;
+  --bookly-dur-standard: 200ms;
+  --bookly-dur-transition: 280ms;
+  --bookly-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark {
+  --bookly-bg-canvas: #0e0d0c;
+  --bookly-bg-subtle: #161514;
+  --bookly-bg-muted: #1d1b19;
+  --bookly-surface: #161514;
+  --bookly-surface-elevated: #1d1b19;
+  --bookly-surface-overlay: rgba(0, 0, 0, 0.68);
+
+  --bookly-border-subtle: #1d1b19;
+  --bookly-border-default: #262421;
+  --bookly-border-strong: #3d3a35;
+  --bookly-border-focus: #dc724e;
+
+  --bookly-text-primary: #fafaf9;
+  --bookly-text-secondary: #d4d0c8;
+  --bookly-text-muted: #a39e93;
+  --bookly-text-inverse: #0e0d0c;
+  --bookly-text-brand: #dc724e;
+
+  --bookly-primary: #fafaf9;
+  --bookly-primary-hover: #eceae4;
+  --bookly-primary-foreground: #0e0d0c;
+  --bookly-accent: #dc724e;
+  --bookly-accent-hover: #eb9e83;
+  --bookly-accent-soft: rgba(220, 114, 78, 0.14);
+  --bookly-accent-foreground: #0e0d0c;
+  --bookly-secondary: #497366;
+  --bookly-secondary-soft: rgba(73, 115, 102, 0.16);
+
+  --bookly-success: #4ade80;
+  --bookly-success-soft: rgba(74, 222, 128, 0.12);
+  --bookly-warning: #fbbf24;
+  --bookly-warning-soft: rgba(251, 191, 36, 0.12);
+  --bookly-error: #f87171;
+  --bookly-error-soft: rgba(248, 113, 113, 0.12);
+  --bookly-info: #60a5fa;
+  --bookly-info-soft: rgba(96, 165, 250, 0.12);
+}

@@ -1,0 +1,16 @@
+pluginManagement {
+    def rnGradlePluginDir = new File(
+        ["node", "--print", "require.resolve('@react-native/gradle-plugin/package.json')"]
+            .execute(null, rootDir).text.trim()
+    ).getParentFile().toString()
+    includeBuild(rnGradlePluginDir)
+}
+plugins { id("com.facebook.react.settings") }
+extensions.configure(com.facebook.react.ReactSettingsExtension) { ex -> ex.autolinkLibrariesFromCommand() }
+rootProject.name = 'BooklyMobile'
+include ':app'
+def rnGradlePluginDirRoot = new File(
+    ["node", "--print", "require.resolve('@react-native/gradle-plugin/package.json')"]
+        .execute(null, rootDir).text.trim()
+).getParentFile().toString()
+includeBuild(rnGradlePluginDirRoot)

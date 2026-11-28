@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: bookly_postgres_dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bookly}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bookly_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-bookly_dev}
+      TZ: UTC
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - bookly_pgdata:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bookly} -d ${POSTGRES_DB:-bookly_dev}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  postgres_test:
+    image: postgres:16-alpine
+    container_name: bookly_postgres_test
+    restart: unless-stopped
+    profiles:
+      - test
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-bookly}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bookly_dev_password}
+      POSTGRES_DB: ${POSTGRES_TEST_DB:-bookly_test}
+      TZ: UTC
+    ports:
+      - "${POSTGRES_TEST_PORT:-5433}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./infrastructure/docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bookly} -d ${POSTGRES_TEST_DB:-bookly_test}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  bookly_pgdata:
+    driver: local

@@ -1,0 +1,122 @@
+@import 'tailwindcss';
+@import '@bookly/design-tokens/css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Inter', 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Direct binding to @bookly/design-tokens CSS variables */
+  --color-atelier-bg: var(--bookly-bg-canvas);
+  --color-atelier-subtle: var(--bookly-bg-subtle);
+  --color-atelier-muted-bg: var(--bookly-bg-muted);
+  --color-atelier-surface: var(--bookly-surface);
+  --color-atelier-elevated: var(--bookly-surface-elevated);
+  --color-atelier-border: var(--bookly-border-default);
+  --color-atelier-border-subtle: var(--bookly-border-subtle);
+  --color-atelier-border-strong: var(--bookly-border-strong);
+  --color-atelier-text: var(--bookly-text-primary);
+  --color-atelier-secondary-text: var(--bookly-text-secondary);
+  --color-atelier-muted: var(--bookly-text-muted);
+  --color-atelier-brand: var(--bookly-accent);
+  --color-atelier-brand-hover: var(--bookly-accent-hover);
+  --color-atelier-brand-soft: var(--bookly-accent-soft);
+  --color-atelier-sage: var(--bookly-secondary);
+  --color-atelier-sage-soft: var(--bookly-secondary-soft);
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bookly-bg-canvas);
+    color: var(--bookly-text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+
+  button {
+    cursor: pointer;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Command Palette (cmdk) bound to shared Bookly tokens */
+[cmdk-root] {
+  width: 100%;
+  background: var(--bookly-surface);
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--bookly-border-default);
+}
+
+[cmdk-input] {
+  width: 100%;
+  padding: 13px 16px;
+  font-size: 14px;
+  background: transparent;
+  color: var(--bookly-text-primary);
+  border: none;
+  border-bottom: 1px solid var(--bookly-border-default);
+  outline: none;
+}
+
+[cmdk-list] {
+  max-height: 340px;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+[cmdk-group-heading] {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--bookly-text-muted);
+  padding: 8px 10px 4px;
+}
+
+[cmdk-item] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--bookly-text-primary);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+[cmdk-item][data-selected='true'] {
+  background: var(--bookly-accent-soft);
+  color: var(--bookly-accent);
+}
+
+[cmdk-empty] {
+  padding: 28px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--bookly-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "name": "bookly-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.12.1",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @bookly/api start:dev",
+    "dev:mobile": "pnpm --filter @bookly/mobile start",
+    "dev:admin": "pnpm --filter @bookly/admin dev",
+    "build": "pnpm --filter @bookly/shared-types build && pnpm --filter @bookly/design-tokens build && pnpm --filter @bookly/api build && pnpm --filter @bookly/admin build",
+    "build:shared": "pnpm --filter @bookly/shared-types build && pnpm --filter @bookly/design-tokens build",
+    "build:tokens": "pnpm --filter @bookly/design-tokens build",
+    "build:api": "pnpm --filter @bookly/api build",
+    "build:admin": "pnpm --filter @bookly/admin build",
+    "lint": "eslint \"apps/api/src/**/*.ts\" \"packages/*/src/**/*.ts\" \"apps/mobile/src/**/*.{ts,tsx}\" \"apps/admin/src/**/*.{ts,tsx}\"",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
+    "typecheck": "pnpm --filter @bookly/shared-types typecheck && pnpm --filter @bookly/design-tokens typecheck && pnpm --filter @bookly/api typecheck && pnpm --filter @bookly/mobile typecheck && pnpm --filter @bookly/admin typecheck",
+    "test:api": "pnpm --filter @bookly/api test",
+    "test:api:e2e": "pnpm --filter @bookly/api test:e2e",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @bookly/api prisma:migrate",
+    "db:seed": "pnpm --filter @bookly/api prisma:seed",
+    "db:generate": "pnpm --filter @bookly/api prisma:generate",
+    "db:studio": "pnpm --filter @bookly/api prisma:studio"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.28.0",
+    "eslint": "^9.28.0",
+    "eslint-config-prettier": "^10.1.5",
+    "globals": "^16.2.0",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.33.1"
+  }
+}

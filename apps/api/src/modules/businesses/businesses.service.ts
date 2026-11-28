@@ -1,0 +1,1042 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import {
+  BookingStatus,
+  BusinessMemberRole,
+  BusinessStatus,
+} from '@bookly/shared-types';
+import { isUUID } from 'class-validator';
+import type { PaginatedResult } from '../../common/interceptors/response-transform.interceptor';
+import { resolveEffectiveServicePricing } from '../../common/utils/service-pricing.helper';
+import { slugifyText } from '../../common/utils/slug.helper';
+import { PrismaService } from '../../database/prisma.service';
+import { AddBusinessMemberDto } from './dto/add-business-member.dto';
+import { CreateBranchImageDto } from './dto/create-branch-image.dto';
+import { CreateBranchDto } from './dto/create-branch.dto';
+import { CreateBusinessDto } from './dto/create-business.dto';
+import { ListBusinessesQueryDto } from './dto/list-businesses-query.dto';
+import { UpdateBranchDto } from './dto/update-branch.dto';
+import { UpdateBusinessStatusDto } from './dto/update-business-status.dto';
+import { UpdateBusinessDto } from './dto/update-business.dto';
+
+const ALLOWED_BUSINESS_SORT_FIELDS = new Set(['createdAt', 'name']);
+
+@Injectable()
+export class BusinessesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // ============================================================================
+  // Public Discovery (Customer-facing)
+  // ============================================================================
+
+  async listPublicBusinesses(
+    query: ListBusinessesQueryDto,
+  ): Promise<PaginatedResult<unknown>> {
+    const branchFilter: Prisma.BranchWhereInput = {
+      deletedAt: null,
+      isActive: true,
+      ...(query.city
+        ? { city: { contains: query.city, mode: 'insensitive' } }
+        : {}),
+      ...(query.district
+        ? { district: { contains: query.district, mode: 'insensitive' } }
+        : {}),
+    };
+
+    const where: Prisma.BusinessWhereInput = {
+      deletedAt: null,
+      status: BusinessStatus.ACTIVE,
+      ...(query.category ? { category: query.category } : {}),
+      ...(query.search
+        ? {
+            OR: [
+              { name: { contains: query.search, mode: 'insensitive' } },
+              { description: { contains: query.search, mode: 'insensitive' } },
+              {
+                branches: {
+                  some: {
+                    deletedAt: null,
+                    isActive: true,
+                    OR: [
+                      { name: { contains: query.search, mode: 'insensitive' } },
+                      {
+                        addressLine: {
+                          contains: query.search,
+                          mode: 'insensitive',
+                        },
+                      },
+                      {
+                        district: {
+                          contains: query.search,
+                          mode: 'insensitive',
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
+      ...(query.city || query.district
+        ? { branches: { some: branchFilter } }
+        : {}),
+    };
+
+    const sortBy =
+      query.sortBy && ALLOWED_BUSINESS_SORT_FIELDS.has(query.sortBy)
+        ? query.sortBy
+        : 'createdAt';
+    const skip = (query.page - 1) * query.limit;
+
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.business.findMany({
+        where,
+        orderBy: { [sortBy]: query.sortOrder },
+        skip,
+        take: query.limit,
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          category: true,
+          description: true,
+          logoUrl: true,
+          coverUrl: true,
+          phone: true,
+          branches: {
+            where: branchFilter,
+            orderBy: { createdAt: 'asc' },
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              addressLine: true,
+              ward: true,
+              district: true,
+              city: true,
+              timezone: true,
+              currency: true,
+            },
+          },
+        },
+      }),
+      this.prisma.business.count({ where }),
+    ]);
+
+    return {
+      items,
+      pagination: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.ceil(total / query.limit),
+      },
+    };
+  }
+
+  async getPublicBusinessDetail(businessIdOrSlug: string) {
+    const business = await this.prisma.business.findFirst({
+      where: {
+        deletedAt: null,
+        status: BusinessStatus.ACTIVE,
+        ...(isUUID(businessIdOrSlug)
+          ? { id: businessIdOrSlug }
+          : { slug: businessIdOrSlug.toLowerCase() }),
+      },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        category: true,
+        description: true,
+        logoUrl: true,
+        coverUrl: true,
+        phone: true,
+        email: true,
+        branches: {
+          where: { deletedAt: null, isActive: true },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            phone: true,
+            addressLine: true,
+            ward: true,
+            district: true,
+            city: true,
+            latitude: true,
+            longitude: true,
+            timezone: true,
+            currency: true,
+            autoConfirmBookings: true,
+            images: {
+              orderBy: [{ isCover: 'desc' }, { sortOrder: 'asc' }],
+              select: {
+                id: true,
+                url: true,
+                altText: true,
+                sortOrder: true,
+                isCover: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!business) {
+      throw new NotFoundException({
+        code: 'RESOURCE_NOT_FOUND',
+        message: 'Business not found',
+      });
+    }
+
+    return business;
+  }
+
+  async getPublicBranchDetail(branchId: string) {
+    const branch = await this.prisma.branch.findFirst({
+      where: {
+        id: branchId,
+        deletedAt: null,
+        isActive: true,
+        business: {
+          deletedAt: null,
+          status: BusinessStatus.ACTIVE,
+        },
+      },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        phone: true,
+        addressLine: true,
+        ward: true,
+        district: true,
+        city: true,
+        latitude: true,
+        longitude: true,
+        timezone: true,
+        currency: true,
+        slotIntervalMinutes: true,
+        defaultBufferMinutes: true,
+        minAdvanceBookingMinutes: true,
+        maxAdvanceBookingDays: true,
+        cancellationDeadlineMinutes: true,
+        autoConfirmBookings: true,
+        business: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            category: true,
+            logoUrl: true,
+          },
+        },
+        images: {
+          orderBy: [{ isCover: 'desc' }, { sortOrder: 'asc' }],
+          select: {
+            id: true,
+            url: true,
+            altText: true,
+            sortOrder: true,
+            isCover: true,
+          },
+        },
+        operatingHours: {
+          orderBy: { dayOfWeek: 'asc' },
+          select: {
+            dayOfWeek: true,
+            openMinute: true,
+            closeMinute: true,
+            isClosed: true,
+          },
+        },
+      },
+    });
+
+    if (!branch) {
+      throw new NotFoundException({
+        code: 'RESOURCE_NOT_FOUND',
+        message: 'Branch not found',
+      });
+    }
+
+    const [services, staff] = await Promise.all([
+      this.listPublicBranchServices(branchId),
+      this.listPublicBranchStaff(branchId),
+    ]);
+
+    return {
+      ...branch,
+      services,
+      staff,
+    };
+  }
+
+  async listPublicBranchServices(branchId: string) {
+    await this.assertPublicBranchExists(branchId);
+
+    const branchServices = await this.prisma.branchService.findMany({
+      where: {
+        branchId,
+        isAvailable: true,
+        service: {
+          isActive: true,
+          deletedAt: null,
+        },
+      },
+      orderBy: [
+        { service: { category: { sortOrder: 'asc' } } },
+        { service: { sortOrder: 'asc' } },
+        { service: { name: 'asc' } },
+      ],
+      select: {
+        priceOverrideAmount: true,
+        durationOverrideMinutes: true,
+        service: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            durationMinutes: true,
+            bufferAfterMinutes: true,
+            priceAmount: true,
+            currency: true,
+            sortOrder: true,
+            category: {
+              select: {
+                id: true,
+                name: true,
+                sortOrder: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return branchServices.map((bs) => {
+      const effective = resolveEffectiveServicePricing({
+        basePriceAmount: bs.service.priceAmount,
+        baseDurationMinutes: bs.service.durationMinutes,
+        branchPriceOverrideAmount: bs.priceOverrideAmount,
+        branchDurationOverrideMinutes: bs.durationOverrideMinutes,
+      });
+
+      return {
+        id: bs.service.id,
+        name: bs.service.name,
+        description: bs.service.description,
+        currency: bs.service.currency,
+        basePriceAmount: bs.service.priceAmount,
+        baseDurationMinutes: bs.service.durationMinutes,
+        effectivePriceAmount: effective.effectivePriceAmount,
+        effectiveDurationMinutes: effective.effectiveDurationMinutes,
+        bufferAfterMinutes: bs.service.bufferAfterMinutes,
+        sortOrder: bs.service.sortOrder,
+        category: bs.service.category,
+      };
+    });
+  }
+
+  async listPublicBranchStaff(branchId: string, serviceIdsRaw?: string) {
+    await this.assertPublicBranchExists(branchId);
+
+    let serviceIds: string[] = [];
+    if (serviceIdsRaw && serviceIdsRaw.trim().length > 0) {
+      serviceIds = Array.from(
+        new Set(
+          serviceIdsRaw
+            .split(',')
+            .map((id) => id.trim())
+            .filter(Boolean),
+        ),
+      );
+
+      if (serviceIds.some((id) => !isUUID(id))) {
+        throw new BadRequestException({
+          code: 'VALIDATION_ERROR',
+          message: 'Every serviceId in serviceIds must be a valid UUID',
+        });
+      }
+    }
+
+    const branchServicesMap = new Map<
+      string,
+      {
+        priceOverrideAmount: number | null;
+        durationOverrideMinutes: number | null;
+      }
+    >();
+
+    if (serviceIds.length > 0) {
+      const availableBranchServices = await this.prisma.branchService.findMany({
+        where: {
+          branchId,
+          serviceId: { in: serviceIds },
+          isAvailable: true,
+          service: {
+            isActive: true,
+            deletedAt: null,
+          },
+        },
+        select: {
+          serviceId: true,
+          priceOverrideAmount: true,
+          durationOverrideMinutes: true,
+        },
+      });
+
+      if (availableBranchServices.length !== serviceIds.length) {
+        return [];
+      }
+
+      for (const bs of availableBranchServices) {
+        branchServicesMap.set(bs.serviceId, {
+          priceOverrideAmount: bs.priceOverrideAmount,
+          durationOverrideMinutes: bs.durationOverrideMinutes,
+        });
+      }
+    }
+
+    const staffList = await this.prisma.staff.findMany({
+      where: {
+        branchId,
+        deletedAt: null,
+        isActive: true,
+        isBookable: true,
+        ...(serviceIds.length > 0
+          ? {
+              AND: serviceIds.map((serviceId) => ({
+                staffServices: {
+                  some: { serviceId },
+                },
+              })),
+            }
+          : {}),
+      },
+      orderBy: [{ displayName: 'asc' }],
+      select: {
+        id: true,
+        displayName: true,
+        title: true,
+        bio: true,
+        avatarUrl: true,
+        staffServices: {
+          where:
+            serviceIds.length > 0
+              ? { serviceId: { in: serviceIds } }
+              : undefined,
+          select: {
+            serviceId: true,
+            priceOverrideAmount: true,
+            durationOverrideMinutes: true,
+            service: {
+              select: {
+                priceAmount: true,
+                durationMinutes: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return staffList.map((member) => {
+      if (serviceIds.length === 0) {
+        return {
+          id: member.id,
+          displayName: member.displayName,
+          title: member.title,
+          bio: member.bio,
+          avatarUrl: member.avatarUrl,
+        };
+      }
+
+      let estimatedTotalPriceAmount = 0;
+      let estimatedTotalDurationMinutes = 0;
+
+      for (const ss of member.staffServices) {
+        const bs = branchServicesMap.get(ss.serviceId);
+        const effective = resolveEffectiveServicePricing({
+          basePriceAmount: ss.service.priceAmount,
+          baseDurationMinutes: ss.service.durationMinutes,
+          branchPriceOverrideAmount: bs?.priceOverrideAmount,
+          branchDurationOverrideMinutes: bs?.durationOverrideMinutes,
+          staffPriceOverrideAmount: ss.priceOverrideAmount,
+          staffDurationOverrideMinutes: ss.durationOverrideMinutes,
+        });
+        estimatedTotalPriceAmount += effective.effectivePriceAmount;
+        estimatedTotalDurationMinutes += effective.effectiveDurationMinutes;
+      }
+
+      return {
+        id: member.id,
+        displayName: member.displayName,
+        title: member.title,
+        bio: member.bio,
+        avatarUrl: member.avatarUrl,
+        estimatedTotalPriceAmount,
+        estimatedTotalDurationMinutes,
+      };
+    });
+  }
+
+  // ============================================================================
+  // Owner / Staff Management
+  // ============================================================================
+
+  async createBusiness(ownerId: string, dto: CreateBusinessDto) {
+    const slug = dto.slug ?? slugifyText(dto.name);
+    if (!slug) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Unable to derive a valid slug from business name',
+      });
+    }
+
+    const existingSlug = await this.prisma.business.findFirst({
+      where: { slug, deletedAt: null },
+      select: { id: true },
+    });
+
+    if (existingSlug) {
+      throw new ConflictException({
+        code: 'BUSINESS_SLUG_EXISTS',
+        message: 'A business with this slug already exists',
+      });
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const business = await tx.business.create({
+        data: {
+          ownerId,
+          name: dto.name,
+          slug,
+          category: dto.category,
+          description: dto.description ?? null,
+          logoUrl: dto.logoUrl ?? null,
+          coverUrl: dto.coverUrl ?? null,
+          phone: dto.phone ?? null,
+          email: dto.email ?? null,
+          status: BusinessStatus.ACTIVE,
+        },
+      });
+
+      await tx.businessMember.create({
+        data: {
+          businessId: business.id,
+          userId: ownerId,
+          role: BusinessMemberRole.OWNER,
+        },
+      });
+
+      return business;
+    });
+  }
+
+  async listMyBusinesses(userId: string) {
+    const memberships = await this.prisma.businessMember.findMany({
+      where: {
+        userId,
+        isActive: true,
+        business: {
+          deletedAt: null,
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        role: true,
+        branchId: true,
+        business: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            category: true,
+            status: true,
+            logoUrl: true,
+            coverUrl: true,
+            createdAt: true,
+            _count: {
+              select: {
+                branches: { where: { deletedAt: null } },
+                services: { where: { deletedAt: null } },
+                staff: { where: { deletedAt: null } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    return memberships.map((m) => ({
+      membershipId: m.id,
+      role: m.role,
+      branchId: m.branchId,
+      business: m.business,
+    }));
+  }
+
+  async updateBusiness(businessId: string, dto: UpdateBusinessDto) {
+    if (dto.slug) {
+      const slugConflict = await this.prisma.business.findFirst({
+        where: {
+          slug: dto.slug,
+          deletedAt: null,
+          NOT: { id: businessId },
+        },
+        select: { id: true },
+      });
+
+      if (slugConflict) {
+        throw new ConflictException({
+          code: 'BUSINESS_SLUG_EXISTS',
+          message: 'A business with this slug already exists',
+        });
+      }
+    }
+
+    return this.prisma.business.update({
+      where: { id: businessId },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name } : {}),
+        ...(dto.slug !== undefined ? { slug: dto.slug } : {}),
+        ...(dto.category !== undefined ? { category: dto.category } : {}),
+        ...(dto.description !== undefined
+          ? { description: dto.description }
+          : {}),
+        ...(dto.logoUrl !== undefined ? { logoUrl: dto.logoUrl } : {}),
+        ...(dto.coverUrl !== undefined ? { coverUrl: dto.coverUrl } : {}),
+        ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+        ...(dto.email !== undefined ? { email: dto.email } : {}),
+      },
+    });
+  }
+
+  async createBranch(businessId: string, dto: CreateBranchDto) {
+    const slug = dto.slug ?? slugifyText(dto.name);
+    if (!slug) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Unable to derive a valid slug from branch name',
+      });
+    }
+
+    const existingSlug = await this.prisma.branch.findFirst({
+      where: { businessId, slug, deletedAt: null },
+      select: { id: true },
+    });
+
+    if (existingSlug) {
+      throw new ConflictException({
+        code: 'BRANCH_SLUG_EXISTS',
+        message: 'A branch with this slug already exists in this business',
+      });
+    }
+
+    return this.prisma.branch.create({
+      data: {
+        businessId,
+        name: dto.name,
+        slug,
+        phone: dto.phone ?? null,
+        addressLine: dto.addressLine,
+        ward: dto.ward ?? null,
+        district: dto.district,
+        city: dto.city,
+        latitude: dto.latitude ?? null,
+        longitude: dto.longitude ?? null,
+        timezone: dto.timezone ?? 'Asia/Ho_Chi_Minh',
+        currency: dto.currency ?? 'VND',
+        slotIntervalMinutes: dto.slotIntervalMinutes ?? 15,
+        defaultBufferMinutes: dto.defaultBufferMinutes ?? 0,
+        minAdvanceBookingMinutes: dto.minAdvanceBookingMinutes ?? 30,
+        maxAdvanceBookingDays: dto.maxAdvanceBookingDays ?? 30,
+        cancellationDeadlineMinutes: dto.cancellationDeadlineMinutes ?? 120,
+        autoConfirmBookings: dto.autoConfirmBookings ?? true,
+        isActive: dto.isActive ?? true,
+      },
+    });
+  }
+
+  async updateBranch(
+    businessId: string,
+    branchId: string,
+    dto: UpdateBranchDto,
+  ) {
+    await this.assertBranchBelongsToBusiness(businessId, branchId);
+
+    if (dto.slug) {
+      const conflict = await this.prisma.branch.findFirst({
+        where: {
+          businessId,
+          slug: dto.slug,
+          deletedAt: null,
+          NOT: { id: branchId },
+        },
+        select: { id: true },
+      });
+
+      if (conflict) {
+        throw new ConflictException({
+          code: 'BRANCH_SLUG_EXISTS',
+          message: 'A branch with this slug already exists in this business',
+        });
+      }
+    }
+
+    return this.prisma.branch.update({
+      where: { id: branchId },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name } : {}),
+        ...(dto.slug !== undefined ? { slug: dto.slug } : {}),
+        ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+        ...(dto.addressLine !== undefined
+          ? { addressLine: dto.addressLine }
+          : {}),
+        ...(dto.ward !== undefined ? { ward: dto.ward } : {}),
+        ...(dto.district !== undefined ? { district: dto.district } : {}),
+        ...(dto.city !== undefined ? { city: dto.city } : {}),
+        ...(dto.latitude !== undefined ? { latitude: dto.latitude } : {}),
+        ...(dto.longitude !== undefined ? { longitude: dto.longitude } : {}),
+        ...(dto.timezone !== undefined ? { timezone: dto.timezone } : {}),
+        ...(dto.currency !== undefined ? { currency: dto.currency } : {}),
+        ...(dto.slotIntervalMinutes !== undefined
+          ? { slotIntervalMinutes: dto.slotIntervalMinutes }
+          : {}),
+        ...(dto.defaultBufferMinutes !== undefined
+          ? { defaultBufferMinutes: dto.defaultBufferMinutes }
+          : {}),
+        ...(dto.minAdvanceBookingMinutes !== undefined
+          ? { minAdvanceBookingMinutes: dto.minAdvanceBookingMinutes }
+          : {}),
+        ...(dto.maxAdvanceBookingDays !== undefined
+          ? { maxAdvanceBookingDays: dto.maxAdvanceBookingDays }
+          : {}),
+        ...(dto.cancellationDeadlineMinutes !== undefined
+          ? { cancellationDeadlineMinutes: dto.cancellationDeadlineMinutes }
+          : {}),
+        ...(dto.autoConfirmBookings !== undefined
+          ? { autoConfirmBookings: dto.autoConfirmBookings }
+          : {}),
+        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+      },
+    });
+  }
+
+  async deleteBranch(businessId: string, branchId: string): Promise<void> {
+    await this.assertBranchBelongsToBusiness(businessId, branchId);
+
+    const activeBookingCount = await this.prisma.booking.count({
+      where: {
+        branchId,
+        deletedAt: null,
+        status: {
+          in: [
+            BookingStatus.PENDING,
+            BookingStatus.CONFIRMED,
+            BookingStatus.IN_PROGRESS,
+          ],
+        },
+        endAt: { gt: new Date() },
+      },
+    });
+
+    if (activeBookingCount > 0) {
+      throw new ConflictException({
+        code: 'BRANCH_HAS_ACTIVE_BOOKINGS',
+        message: 'Cannot delete branch while active upcoming bookings exist',
+      });
+    }
+
+    await this.prisma.branch.update({
+      where: { id: branchId },
+      data: {
+        isActive: false,
+        deletedAt: new Date(),
+      },
+    });
+  }
+
+  async addBranchImage(
+    businessId: string,
+    branchId: string,
+    dto: CreateBranchImageDto,
+  ) {
+    await this.assertBranchBelongsToBusiness(businessId, branchId);
+
+    return this.prisma.$transaction(async (tx) => {
+      if (dto.isCover) {
+        await tx.branchImage.updateMany({
+          where: { branchId, isCover: true },
+          data: { isCover: false },
+        });
+      }
+
+      return tx.branchImage.create({
+        data: {
+          branchId,
+          url: dto.url,
+          altText: dto.altText ?? null,
+          sortOrder: dto.sortOrder ?? 0,
+          isCover: dto.isCover ?? false,
+        },
+      });
+    });
+  }
+
+  async deleteBranchImage(
+    businessId: string,
+    branchId: string,
+    imageId: string,
+  ): Promise<void> {
+    await this.assertBranchBelongsToBusiness(businessId, branchId);
+
+    const existing = await this.prisma.branchImage.findFirst({
+      where: { id: imageId, branchId },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'RESOURCE_NOT_FOUND',
+        message: 'Branch image not found',
+      });
+    }
+
+    await this.prisma.branchImage.delete({ where: { id: imageId } });
+  }
+
+  // ============================================================================
+  // Business Members (Tenant RBAC Management)
+  // ============================================================================
+
+  async listMembers(businessId: string) {
+    return this.prisma.businessMember.findMany({
+      where: { businessId, isActive: true },
+      orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
+      select: {
+        id: true,
+        role: true,
+        branchId: true,
+        isActive: true,
+        createdAt: true,
+        user: {
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            phone: true,
+            avatarUrl: true,
+          },
+        },
+        branch: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+    });
+  }
+
+  async addMember(businessId: string, dto: AddBusinessMemberDto) {
+    const user = await this.prisma.user.findFirst({
+      where: { email: dto.email, deletedAt: null, isActive: true },
+      select: { id: true },
+    });
+
+    if (!user) {
+      throw new NotFoundException({
+        code: 'RESOURCE_NOT_FOUND',
+        message: 'No active user account found with this email',
+      });
+    }
+
+    if (dto.branchId) {
+      await this.assertBranchBelongsToBusiness(businessId, dto.branchId);
+    }
+
+    const existing = await this.prisma.businessMember.findUnique({
+      where: {
+        businessId_userId: {
+          businessId,
+          userId: user.id,
+        },
+      },
+      select: { id: true, isActive: true },
+    });
+
+    if (existing && existing.isActive) {
+      throw new ConflictException({
+        code: 'MEMBER_ALREADY_EXISTS',
+        message: 'This user is already a member of this business',
+      });
+    }
+
+    const select = {
+      id: true,
+      role: true,
+      branchId: true,
+      isActive: true,
+      createdAt: true,
+      user: {
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          phone: true,
+          avatarUrl: true,
+        },
+      },
+    } as const;
+
+    if (existing) {
+      return this.prisma.businessMember.update({
+        where: { id: existing.id },
+        data: {
+          role: dto.role,
+          branchId: dto.branchId ?? null,
+          isActive: true,
+        },
+        select,
+      });
+    }
+
+    return this.prisma.businessMember.create({
+      data: {
+        businessId,
+        userId: user.id,
+        role: dto.role,
+        branchId: dto.branchId ?? null,
+      },
+      select,
+    });
+  }
+
+  async removeMember(businessId: string, memberId: string): Promise<void> {
+    const member = await this.prisma.businessMember.findFirst({
+      where: { id: memberId, businessId, isActive: true },
+      select: { id: true, role: true },
+    });
+
+    if (!member) {
+      throw new NotFoundException({
+        code: 'RESOURCE_NOT_FOUND',
+        message: 'Business member not found',
+      });
+    }
+
+    if (member.role === BusinessMemberRole.OWNER) {
+      const activeOwners = await this.prisma.businessMember.count({
+        where: {
+          businessId,
+          role: BusinessMemberRole.OWNER,
+          isActive: true,
+        },
+      });
+
+      if (activeOwners <= 1) {
+        throw new BadRequestException({
+          code: 'CANNOT_REMOVE_LAST_OWNER',
+          message: 'Cannot remove the last active owner of a business',
+        });
+      }
+    }
+
+    await this.prisma.businessMember.update({
+      where: { id: member.id },
+      data: { isActive: false },
+    });
+  }
+
+  // ============================================================================
+  // Admin Operations
+  // ============================================================================
+
+  async adminUpdateBusinessStatus(
+    businessId: string,
+    dto: UpdateBusinessStatusDto,
+  ) {
+    const existing = await this.prisma.business.findFirst({
+      where: { id: businessId, deletedAt: null },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'RESOURCE_NOT_FOUND',
+        message: 'Business not found',
+      });
+    }
+
+    return this.prisma.business.update({
+      where: { id: businessId },
+      data: { status: dto.status },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        status: true,
+        updatedAt: true,
+      },
+    });
+  }
+
+  // ============================================================================
+  // Shared Validation Helpers
+  // ============================================================================
+
+  async assertBranchBelongsToBusiness(
+    businessId: string,
+    branchId: string,
+  ): Promise<void> {
+    const branch = await this.prisma.branch.findFirst({
+      where: {
+        id: branchId,
+        businessId,
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+
+    if (!branch) {
+      throw new NotFoundException({
+        code: 'RESOURCE_NOT_FOUND',
+        message: 'Branch not found in this business',
+      });
+    }
+  }
+
+  private async assertPublicBranchExists(branchId: string): Promise<void> {
+    const branch = await this.prisma.branch.findFirst({
+      where: {
+        id: branchId,
+        deletedAt: null,
+        isActive: true,
+        business: {
+          deletedAt: null,
+          status: BusinessStatus.ACTIVE,
+        },
+      },
+      select: { id: true },
+    });
+
+    if (!branch) {
+      throw new NotFoundException({
+        code: 'RESOURCE_NOT_FOUND',
+        message: 'Branch not found',
+      });
+    }
+  }
+}
