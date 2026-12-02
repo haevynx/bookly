@@ -1,26 +1,11 @@
-import React, { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StatusBar,
-  Text,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useRef, useState } from 'react';
+import { View } from 'react-native';
+import { Text } from '../../shared/components/Text';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import {
-  ArrowLeft2,
-  Call,
-  Eye,
-  EyeSlash,
-  Lock,
-  Sms,
-  User,
-} from 'iconsax-react-nativejs';
+import { Eye, EyeSlash } from 'iconsax-react-nativejs';
 import { z } from 'zod';
 import type { RootStackParamList } from '../../navigation/types';
 import { authApi } from '../../shared/api/authApi';
@@ -29,13 +14,14 @@ import {
   AnimatedPressable,
   FadeInView,
 } from '../../shared/components/AnimatedPrimitives';
-import { BooklyLogo } from '../../shared/components/BooklyLogo';
-import { Button, ErrorBanner, IconButton } from '../../shared/components/ui';
+import { Button, ErrorBanner } from '../../shared/components/ui';
+import { useI18n } from '../../shared/i18n';
 import { useAuthStore } from '../../shared/store/useAuthStore';
-import { colors } from '../../shared/theme/tokens';
+import { useTheme } from '../../shared/theme/ThemeProvider';
 import {
-  AuthFormGroup,
-  AuthFormRow,
+  AuthField,
+  type AuthFieldRef,
+  AuthScreenShell,
   authSharedStyles,
 } from './AuthFormPrimitives';
 
@@ -67,7 +53,12 @@ export function RegisterScreen({
   route,
 }: Props): React.JSX.Element {
   const queryClient = useQueryClient();
+  const { colors } = useTheme();
+  const { t } = useI18n();
   const setSession = useAuthStore((s) => s.setSession);
+  const emailRef = useRef<AuthFieldRef>(null);
+  const phoneRef = useRef<AuthFieldRef>(null);
+  const passwordRef = useRef<AuthFieldRef>(null);
   const [showPassword, setShowPassword] = useState(false);
 
   const {
@@ -100,200 +91,197 @@ export function RegisterScreen({
     },
   });
 
+  const submitRegister = () => {
+    void handleSubmit((values) => registerMutation.mutate(values))();
+  };
+
   const errorMessage =
     registerMutation.error instanceof ApiClientError
       ? registerMutation.error.message
       : registerMutation.error?.message;
 
   return (
-    <SafeAreaView style={authSharedStyles.safeArea}>
-      <StatusBar barStyle="dark-content" />
-
-      <View style={authSharedStyles.topBar}>
-        <IconButton
-          useGlass
-          tone="light"
-          onPress={() => navigation.goBack()}
-          accessibilityLabel="Quay lại"
-        >
-          <ArrowLeft2 size={20} color={colors.textPrimary} variant="Linear" />
-        </IconButton>
-      </View>
-
-      <KeyboardAvoidingView
-        style={authSharedStyles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={authSharedStyles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Centered Apple Brand Hero */}
-          <FadeInView delay={0} style={authSharedStyles.heroBlock}>
-            <BooklyLogo size={64} variant="obsidian" />
-            <Text style={authSharedStyles.title}>Tạo tài khoản</Text>
-            <Text style={authSharedStyles.subtitle}>
-              Đặt lịch cắt tóc &amp; chăm sóc tóc nhanh chóng tại Bookly
+    <AuthScreenShell
+      compact
+      title={t.auth.registerTitle}
+      subtitle={t.auth.registerSub}
+      onBack={() => navigation.goBack()}
+      footer={
+        <View style={authSharedStyles.footerRow}>
+          <Text
+            style={[authSharedStyles.footerText, { color: colors.textSecondary }]}
+          >
+            {t.auth.hasAccount}
+          </Text>
+          <AnimatedPressable
+            onPress={() =>
+              navigation.replace('Login', {
+                returnToBookingConfirm: route.params?.returnToBookingConfirm,
+              })
+            }
+            hitSlop={8}
+            accessibilityRole="button"
+          >
+            <Text style={[authSharedStyles.footerLink, { color: colors.brand }]}>
+              {t.auth.loginNow}
             </Text>
-          </FadeInView>
+          </AnimatedPressable>
+        </View>
+      }
+    >
+      <FadeInView delay={40} style={authSharedStyles.formStack}>
+        {errorMessage ? <ErrorBanner message={errorMessage} /> : null}
 
-          {/* Apple Account Inset-Grouped Form */}
-          <FadeInView delay={50} style={authSharedStyles.formStack}>
-            {errorMessage ? <ErrorBanner message={errorMessage} /> : null}
-
-            <AuthFormGroup>
-              <Controller
-                control={control}
-                name="fullName"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <AuthFormRow
-                    label="Họ và tên"
-                    renderIcon={(focused) => (
-                      <User
-                        size={19}
-                        color={focused ? colors.brand : colors.textMuted}
-                        variant={focused ? 'Bold' : 'Linear'}
-                      />
-                    )}
-                    value={value}
-                    onBlur={onBlur}
-                    onChangeText={onChange}
-                    textContentType="name"
-                    placeholder="Nguyễn Văn A"
-                    error={errors.fullName?.message}
-                  />
-                )}
-              />
-
-              <Controller
-                control={control}
-                name="email"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <AuthFormRow
-                    label="Email"
-                    renderIcon={(focused) => (
-                      <Sms
-                        size={19}
-                        color={focused ? colors.brand : colors.textMuted}
-                        variant={focused ? 'Bold' : 'Linear'}
-                      />
-                    )}
-                    value={value}
-                    onBlur={onBlur}
-                    onChangeText={onChange}
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                    autoCorrect={false}
-                    textContentType="emailAddress"
-                    placeholder="ban@example.com"
-                    error={errors.email?.message}
-                  />
-                )}
-              />
-
-              <Controller
-                control={control}
-                name="phone"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <AuthFormRow
-                    label="Số điện thoại (tùy chọn)"
-                    renderIcon={(focused) => (
-                      <Call
-                        size={19}
-                        color={focused ? colors.brand : colors.textMuted}
-                        variant={focused ? 'Bold' : 'Linear'}
-                      />
-                    )}
-                    value={value ?? ''}
-                    onBlur={onBlur}
-                    onChangeText={onChange}
-                    keyboardType="phone-pad"
-                    textContentType="telephoneNumber"
-                    placeholder="0901234567"
-                    error={errors.phone?.message}
-                  />
-                )}
-              />
-
-              <Controller
-                control={control}
-                name="password"
-                render={({ field: { onChange, onBlur, value } }) => (
-                  <AuthFormRow
-                    label="Mật khẩu"
-                    renderIcon={(focused) => (
-                      <Lock
-                        size={19}
-                        color={focused ? colors.brand : colors.textMuted}
-                        variant={focused ? 'Bold' : 'Linear'}
-                      />
-                    )}
-                    rightSlot={
-                      <AnimatedPressable
-                        onPress={() => setShowPassword((prev) => !prev)}
-                        hitSlop={10}
-                        accessibilityRole="button"
-                        accessibilityLabel={
-                          showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'
-                        }
-                      >
-                        {showPassword ? (
-                          <EyeSlash
-                            size={19}
-                            color={colors.textSecondary}
-                            variant="Linear"
-                          />
-                        ) : (
-                          <Eye
-                            size={19}
-                            color={colors.textSecondary}
-                            variant="Linear"
-                          />
-                        )}
-                      </AnimatedPressable>
-                    }
-                    value={value}
-                    onBlur={onBlur}
-                    onChangeText={onChange}
-                    secureTextEntry={!showPassword}
-                    textContentType="newPassword"
-                    placeholder="Tối thiểu 8 ký tự gồm chữ & số"
-                    error={errors.password?.message}
-                    isLast
-                  />
-                )}
-              />
-            </AuthFormGroup>
-
-            <Button
-              variant="brand"
-              label="Tạo tài khoản"
-              loading={registerMutation.isPending}
-              onPress={() => {
-                void handleSubmit((values) => registerMutation.mutate(values))();
-              }}
+        <Controller
+          control={control}
+          name="fullName"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <AuthField
+              label="Họ và tên"
+              value={value}
+              onBlur={onBlur}
+              onChangeText={onChange}
+              autoComplete="name"
+              textContentType="name"
+              returnKeyType="next"
+              onSubmitEditing={() => emailRef.current?.focus()}
+              placeholder="Nguyễn Văn A"
+              error={errors.fullName?.message}
             />
-          </FadeInView>
+          )}
+        />
 
-          <View style={authSharedStyles.footerRow}>
-            <Text style={authSharedStyles.footerText}>
-              Đã có tài khoản Bookly?
-            </Text>
-            <AnimatedPressable
-              onPress={() =>
-                navigation.replace('Login', {
-                  returnToBookingConfirm: route.params?.returnToBookingConfirm,
-                })
+        <Controller
+          control={control}
+          name="email"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <AuthField
+              ref={emailRef}
+              label="Email"
+              value={value}
+              onBlur={onBlur}
+              onChangeText={onChange}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              autoCorrect={false}
+              autoComplete="email"
+              textContentType="emailAddress"
+              returnKeyType="next"
+              onSubmitEditing={() => phoneRef.current?.focus()}
+              placeholder="ban@example.com"
+              error={errors.email?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="phone"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <AuthField
+              ref={phoneRef}
+              label="Số điện thoại"
+              labelRight={
+                <Text style={authSharedStyles.optionalTag}>Không bắt buộc</Text>
               }
-              hitSlop={8}
-              accessibilityRole="button"
+              value={value ?? ''}
+              onBlur={onBlur}
+              onChangeText={onChange}
+              keyboardType="phone-pad"
+              autoComplete="tel"
+              textContentType="telephoneNumber"
+              returnKeyType="next"
+              onSubmitEditing={() => passwordRef.current?.focus()}
+              placeholder="0901234567"
+              error={errors.phone?.message}
+            />
+          )}
+        />
+
+        <Controller
+          control={control}
+          name="password"
+          render={({ field: { onChange, onBlur, value } }) => (
+            <AuthField
+              ref={passwordRef}
+              label="Mật khẩu"
+              rightSlot={
+                <AnimatedPressable
+                  onPress={() => setShowPassword((prev) => !prev)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'
+                  }
+                >
+                  {showPassword ? (
+                    <EyeSlash
+                      size={19}
+                      color={colors.textSecondary}
+                      variant="Linear"
+                    />
+                  ) : (
+                    <Eye
+                      size={19}
+                      color={colors.textSecondary}
+                      variant="Linear"
+                    />
+                  )}
+                </AnimatedPressable>
+              }
+              value={value}
+              onBlur={onBlur}
+              onChangeText={onChange}
+              secureTextEntry={!showPassword}
+              autoComplete="new-password"
+              textContentType="newPassword"
+              returnKeyType="done"
+              onSubmitEditing={submitRegister}
+              placeholder="Tối thiểu 8 ký tự gồm chữ & số"
+              helperText="Mật khẩu cần tối thiểu 8 ký tự gồm cả chữ cái và chữ số."
+              error={errors.password?.message}
+            />
+          )}
+        />
+
+        <View style={authSharedStyles.ctaWrap}>
+          <Button
+            variant="brand"
+            label="Tạo tài khoản"
+            loading={registerMutation.isPending}
+            onPress={submitRegister}
+          />
+          <Text
+            style={{
+              fontSize: 12,
+              lineHeight: 18,
+              textAlign: 'center',
+              color: colors.textMuted,
+              marginTop: 12,
+            }}
+          >
+            Bằng việc tạo tài khoản, bạn đồng ý với{' '}
+            <Text
+              style={{ color: colors.brand, fontWeight: '600' }}
+              onPress={() =>
+                navigation.navigate('LegalDocument', { type: 'terms' })
+              }
             >
-              <Text style={authSharedStyles.footerLink}>Đăng nhập</Text>
-            </AnimatedPressable>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+              Điều khoản sử dụng
+            </Text>{' '}
+            và{' '}
+            <Text
+              style={{ color: colors.brand, fontWeight: '600' }}
+              onPress={() =>
+                navigation.navigate('LegalDocument', { type: 'privacy' })
+              }
+            >
+              Chính sách bảo mật
+            </Text>{' '}
+            của Bookly.
+          </Text>
+        </View>
+      </FadeInView>
+    </AuthScreenShell>
   );
 }

@@ -46,4 +46,13 @@ export class CreateBookingDto {
   @IsString()
   @MaxLength(1000)
   customerNote?: string;
+
+  @ApiPropertyOptional({
+    example: 'WELCOME20',
+    description: 'Optional promotional voucher code',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  voucherCode?: string;
 }

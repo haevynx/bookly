@@ -5,7 +5,11 @@ import type {
   BusinessMemberRole,
   NotificationItem,
   PaymentStatus,
+  ReviewItem,
+  StaffPortfolioImageItem,
   UserProfile,
+  VoucherDiscountType,
+  VoucherItem,
 } from '@bookly/shared-types';
 import { adminPaginatedRequest, adminRequest } from './httpClient';
 
@@ -64,6 +68,7 @@ export interface AdminStaffItem {
   isBookable: boolean;
   isActive: boolean;
   branch: { id: string; name: string };
+  portfolioImages?: StaffPortfolioImageItem[];
   staffServices: Array<{
     serviceId: string;
     priceOverrideAmount: number | null;
@@ -293,5 +298,100 @@ export const adminApi = {
       method: 'PATCH',
       body: { isActive },
     });
+  },
+
+  listBusinessReviews(
+    businessId: string,
+    params?: { unansweredOnly?: boolean },
+  ) {
+    const qs = params?.unansweredOnly
+      ? '?page=1&limit=50&unansweredOnly=true'
+      : '?page=1&limit=50';
+    return adminPaginatedRequest<ReviewItem>(
+      `/businesses/${businessId}/reviews${qs}`,
+    );
+  },
+
+  replyToReview(businessId: string, reviewId: string, reply: string) {
+    return adminRequest<ReviewItem>(
+      `/businesses/${businessId}/reviews/${reviewId}/reply`,
+      {
+        method: 'PATCH',
+        body: { reply },
+      },
+    );
+  },
+
+  checkInBooking(businessId: string, bookingCode: string) {
+    return adminRequest<AdminBookingItem>(
+      `/businesses/${businessId}/bookings/check-in`,
+      {
+        method: 'POST',
+        body: { bookingCode },
+      },
+    );
+  },
+
+  listBusinessVouchers(businessId: string) {
+    return adminRequest<VoucherItem[]>(`/businesses/${businessId}/vouchers`);
+  },
+
+  createVoucher(
+    businessId: string,
+    payload: {
+      code: string;
+      title: string;
+      description?: string;
+      branchId?: string;
+      discountType: VoucherDiscountType;
+      discountValue: number;
+      maxDiscountAmount?: number;
+      minOrderAmount?: number;
+      usageLimit?: number;
+      startsAt: string;
+      expiresAt: string;
+    },
+  ) {
+    return adminRequest<VoucherItem>(`/businesses/${businessId}/vouchers`, {
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  toggleVoucherStatus(businessId: string, voucherId: string, isActive: boolean) {
+    return adminRequest<VoucherItem>(
+      `/businesses/${businessId}/vouchers/${voucherId}/status`,
+      {
+        method: 'PATCH',
+        body: { isActive },
+      },
+    );
+  },
+
+  addStaffPortfolioImage(
+    businessId: string,
+    staffId: string,
+    payload: { url: string; caption?: string },
+  ) {
+    return adminRequest<StaffPortfolioImageItem>(
+      `/businesses/${businessId}/staff/${staffId}/portfolio`,
+      {
+        method: 'POST',
+        body: payload,
+      },
+    );
+  },
+
+  deleteStaffPortfolioImage(
+    businessId: string,
+    staffId: string,
+    imageId: string,
+  ) {
+    return adminRequest<void>(
+      `/businesses/${businessId}/staff/${staffId}/portfolio/${imageId}`,
+      {
+        method: 'DELETE',
+      },
+    );
   },
 };

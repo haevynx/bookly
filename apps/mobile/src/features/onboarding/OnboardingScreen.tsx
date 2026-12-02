@@ -1,17 +1,27 @@
 import React, { useRef, useState } from 'react';
 import {
   Dimensions,
-  FlatList,
+  type FlatList,
   Image,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Pressable,
   StatusBar,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+import { Text } from '../../shared/components/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import Animated, {
+  Extrapolation,
+  interpolate,
+  interpolateColor,
+  type SharedValue,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+} from 'react-native-reanimated';
 import {
   ArrowRight,
   CalendarTick,
@@ -70,6 +80,61 @@ const SLIDES: OnboardingSlide[] = [
       'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=1200&q=85',
   },
 ];
+
+/**
+ * 120fps Reanimated morphing page indicator dot inside an Apple Liquid Glass capsule.
+ */
+function AnimatedPageDot({
+  index,
+  scrollX,
+  selected,
+  onPress,
+}: {
+  index: number;
+  scrollX: SharedValue<number>;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const inputRange = [
+    (index - 1) * SCREEN_WIDTH,
+    index * SCREEN_WIDTH,
+    (index + 1) * SCREEN_WIDTH,
+  ];
+
+  const animatedStyle = useAnimatedStyle(() => {
+    const width = interpolate(
+      scrollX.value,
+      inputRange,
+      [6, 22, 6],
+      Extrapolation.CLAMP,
+    );
+    const opacity = interpolate(
+      scrollX.value,
+      inputRange,
+      [0.42, 1, 0.42],
+      Extrapolation.CLAMP,
+    );
+    const backgroundColor = interpolateColor(scrollX.value, inputRange, [
+      'rgba(255, 255, 255, 0.45)',
+      colors.brandLight,
+      'rgba(255, 255, 255, 0.45)',
+    ]);
+
+    return { width, opacity, backgroundColor };
+  });
+
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={10}
+      accessibilityRole="tab"
+      accessibilityState={{ selected }}
+      accessibilityLabel={`Trang ${index + 1} trên ${SLIDES.length}`}
+    >
+      <Animated.View style={[styles.dot, animatedStyle]} />
+    </Pressable>
+  );
+}
 
 function SlideGlassPreview({ id }: { id: OnboardingSlide['id'] }) {
   if (id === 'discover') {
@@ -174,8 +239,15 @@ export function OnboardingScreen({ navigation }: Props): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const flatListRef = useRef<FlatList<OnboardingSlide>>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const scrollX = useSharedValue(0);
   const completeOnboarding = useAppStore((s) => s.completeOnboarding);
   const authStatus = useAuthStore((s) => s.status);
+
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollX.value = event.contentOffset.x;
+    },
+  });
 
   const finishOnboarding = () => {
     completeOnboarding();
@@ -186,12 +258,17 @@ export function OnboardingScreen({ navigation }: Props): React.JSX.Element {
     }
   };
 
+  const scrollToSlide = (idx: number) => {
+    flatListRef.current?.scrollToIndex({
+      index: idx,
+      animated: true,
+    });
+    setActiveIndex(idx);
+  };
+
   const handleNext = () => {
     if (activeIndex < SLIDES.length - 1) {
-      flatListRef.current?.scrollToIndex({
-        index: activeIndex + 1,
-        animated: true,
-      });
+      scrollToSlide(activeIndex + 1);
     } else {
       finishOnboarding();
     }
@@ -227,13 +304,15 @@ export function OnboardingScreen({ navigation }: Props): React.JSX.Element {
       </View>
 
       {/* Full-Screen Editorial Slides */}
-      <FlatList
+      <Animated.FlatList
         ref={flatListRef}
         data={SLIDES}
         keyExtractor={(item) => item.id}
         horizontal
         pagingEnabled
         bounces={false}
+        scrollEventThrottle={16}
+        onScroll={onScroll}
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={handleScrollEnd}
         renderItem={({ item }) => (
@@ -250,7 +329,13 @@ export function OnboardingScreen({ navigation }: Props): React.JSX.Element {
               pointerEvents="none"
             >
               <Defs>
-                <LinearGradient id={`scrim_${item.id}`} x1="0" y1="0" x2="0" y2="1">
+                <LinearGradient
+                  id={`scrim_${item.id}`}
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
                   <Stop offset="0%" stopColor="#121110" stopOpacity="0.46" />
                   <Stop offset="34%" stopColor="#121110" stopOpacity="0.16" />
                   <Stop offset="62%" stopColor="#121110" stopOpacity="0.76" />
@@ -270,7 +355,7 @@ export function OnboardingScreen({ navigation }: Props): React.JSX.Element {
             <View
               style={[
                 styles.slideContent,
-                { paddingBottom: Math.max(insets.bottom, 20) + 128 },
+                { paddingBottom: Math.max(insets.bottom, 20) + 134 },
               ]}
             >
               <SlideGlassPreview id={item.id} />
@@ -285,21 +370,31 @@ export function OnboardingScreen({ navigation }: Props): React.JSX.Element {
         )}
       />
 
-      {/* Pinned Bottom Controls */}
+      {/* Pinned Bottom Controls with Apple Liquid Glass PageControl */}
       <View
         style={[
           styles.bottomControls,
           { paddingBottom: Math.max(insets.bottom, 20) + 8 },
         ]}
       >
-        <View style={styles.dots}>
-          {SLIDES.map((s, idx) => (
-            <View
-              key={s.id}
-              style={[styles.dot, idx === activeIndex && styles.dotActive]}
-            />
-          ))}
-        </View>
+        <GlassSurface
+          effect="regular"
+          fallbackTone="dark"
+          tintColor="rgba(255, 255, 255, 0.08)"
+          style={styles.pageControlCapsule}
+        >
+          <View style={styles.dots} accessibilityRole="tablist">
+            {SLIDES.map((s, idx) => (
+              <AnimatedPageDot
+                key={s.id}
+                index={idx}
+                scrollX={scrollX}
+                selected={idx === activeIndex}
+                onPress={() => scrollToSlide(idx)}
+              />
+            ))}
+          </View>
+        </GlassSurface>
 
         <Button
           variant="brand"
@@ -465,21 +560,24 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     paddingHorizontal: spacing.lg,
-    gap: 18,
+    gap: 16,
+  },
+  pageControlCapsule: {
+    alignSelf: 'center',
+    borderRadius: radii.full,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
   },
   dots: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    justifyContent: 'center',
+    gap: 6,
   },
   dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: 'rgba(255, 255, 255, 0.28)',
-  },
-  dotActive: {
-    width: 26,
-    backgroundColor: colors.white,
+    height: 6,
+    borderRadius: 3,
   },
 });

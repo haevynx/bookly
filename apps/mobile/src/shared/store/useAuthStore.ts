@@ -1,10 +1,13 @@
 import type { AuthResponseData, UserProfile } from '@bookly/shared-types';
 import { create } from 'zustand';
 import {
+  clearBiometricRefreshToken,
   clearRefreshToken,
   loadRefreshToken,
+  saveBiometricRefreshToken,
   saveRefreshToken,
 } from '../storage/tokenStorage';
+import { useAppStore } from './useAppStore';
 
 export type AuthStatus = 'bootstrapping' | 'authenticated' | 'guest';
 
@@ -28,6 +31,10 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   setSession: async (data) => {
     await saveRefreshToken(data.tokens.refreshToken);
+    // Keep biometric vault in sync whenever refresh token rotates
+    if (useAppStore.getState().biometricLoginEnabled) {
+      await saveBiometricRefreshToken(data.user.email, data.tokens.refreshToken);
+    }
     set({
       status: 'authenticated',
       user: data.user,
@@ -39,7 +46,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   setUser: (user) => set({ user }),
 
   clearSession: async () => {
-    await clearRefreshToken();
+    await Promise.all([clearRefreshToken(), clearBiometricRefreshToken()]);
     set({
       status: 'guest',
       user: null,

@@ -235,6 +235,19 @@ Khi kết nối Mobile với một Backend bảo mật cao (Refresh Token Rotati
 
 ---
 
+## 8B. Kiến thức Backend nâng cao trong Commercial Waves 1–3
+
+1. **Atomic Conditional Update (`updateMany` với điều kiện nghiệp vụ ở `WHERE`):**
+   - Dùng cùng một mẫu thiết kế cho 3 bài toán concurrency thực tế: **tranh mã Voucher cuối cùng** (`usedCount < usageLimit`), **đổi tem Loyalty** (`stampsCount >= 5`), và **giành quyền gửi Reminder** (`reminderSentAt IS NULL`). Đọc kiểm chứng thực tế tại `apps/api/test/commercial-features.e2e-spec.ts` (5 khách đặt song song cùng 1 mã `usageLimit = 1` → đúng 1 thành công, 4 thất bại, `usedCount === 1`).
+2. **Bẫy thực tế của Global Response Interceptor (`ResponseTransformInterceptor`):**
+   - Interceptor dùng structural check (`Array.isArray(items) && typeof pagination === 'object'`) để tách `{ data: items, meta: pagination }`. Khi một endpoint cần trả thêm object `summary` đi kèm danh sách (`GET /branches/:id/reviews`), trả `{ summary, reviews, pagination }` thay vì dùng tên khóa `items` giúp giữ nguyên cấu trúc payload qua interceptor.
+3. **Soft-Delete + Anonymize PII (`DELETE /api/v1/users/me`):**
+   - Không `DELETE` cứng dòng `users` vì khóa ngoại `bookings` cần giữ sổ sách doanh thu cửa hàng; thay vào đó ghi `deletedAt`, `isActive = false`, ẩn danh `email`/`phone` và thu hồi toàn bộ `refresh_tokens` trong 1 transaction.
+4. **Haversine Distance & Graceful Shutdown:**
+   - Tính khoảng cách đường chim bay theo tọa độ WGS-84 ngay bằng pure function (`geo.helper.ts`), không cần cài PostGIS cho MVP. Bật `app.enableShutdownHooks()` và `clearInterval` trong `BookingReminderService.onModuleDestroy()` để server tắt êm không rò rỉ kết nối DB hay timer.
+
+---
+
 ## 9. Lộ trình kiến thức Backend & Full-Stack theo từng Phase
 
 | Phase | Kiến thức bạn đã học & thực hành | Trạng thái |

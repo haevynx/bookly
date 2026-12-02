@@ -1,14 +1,8 @@
 import React from 'react';
-import { Image, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Image, StatusBar, StyleSheet, View } from 'react-native';
+import { Text } from '../../shared/components/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import {
-  Clock,
-  Flash,
-  LoginCurve,
-  ShieldTick,
-  User,
-} from 'iconsax-react-nativejs';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import type { RootStackParamList } from '../../navigation/types';
 import {
@@ -53,9 +47,9 @@ export function WelcomeScreen({ navigation }: Props): React.JSX.Element {
       >
         <Defs>
           <LinearGradient id="welcomeScrim" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%" stopColor="#121110" stopOpacity="0.45" />
+            <Stop offset="0%" stopColor="#121110" stopOpacity="0.46" />
             <Stop offset="36%" stopColor="#121110" stopOpacity="0.58" />
-            <Stop offset="68%" stopColor="#121110" stopOpacity="0.92" />
+            <Stop offset="66%" stopColor="#121110" stopOpacity="0.93" />
             <Stop offset="100%" stopColor="#121110" stopOpacity="0.99" />
           </LinearGradient>
         </Defs>
@@ -71,14 +65,14 @@ export function WelcomeScreen({ navigation }: Props): React.JSX.Element {
           },
         ]}
       >
-        {/* Top-Center Bespoke Apple Logo Lockup */}
+        {/* Top-Center Bespoke Apple Emblem Lockup */}
         <FadeInView delay={0} style={styles.brandCenter}>
-          <BooklyLogo size={82} variant="obsidian" />
+          <BooklyLogo size={80} variant="obsidian" />
           <Text style={styles.wordmark}>Bookly</Text>
-          <Text style={styles.subBrand}>Barber Shop &amp; Hair Salon</Text>
+          <Text style={styles.subBrand}>BARBER &amp; HAIR SALON</Text>
         </FadeInView>
 
-        {/* Bottom Editorial Pitch + Liquid Glass Action Dock */}
+        {/* Bottom Editorial Pitch + Clean Action Dock */}
         <View style={styles.bottomSection}>
           <FadeInView delay={70} style={styles.pitchBlock}>
             <Text style={styles.headline}>
@@ -88,46 +82,15 @@ export function WelcomeScreen({ navigation }: Props): React.JSX.Element {
               Đặt lịch tức thì tại các Barber Shop &amp; Hair Salon uy tín, theo
               dõi chuyên viên yêu thích và nhận nhắc hẹn tự động.
             </Text>
-
-            {/* Three Subtle Liquid Glass Trust Pillars */}
-            <View style={styles.pillarRow}>
-              <GlassSurface
-                effect="regular"
-                fallbackTone="dark"
-                tintColor="rgba(255, 255, 255, 0.08)"
-                style={styles.pillar}
-              >
-                <Clock size={13} color={colors.brandLight} variant="Bold" />
-                <Text style={styles.pillarText}>Đặt 30 giây</Text>
-              </GlassSurface>
-              <GlassSurface
-                effect="regular"
-                fallbackTone="dark"
-                tintColor="rgba(255, 255, 255, 0.08)"
-                style={styles.pillar}
-              >
-                <ShieldTick size={13} color={colors.brandLight} variant="Bold" />
-                <Text style={styles.pillarText}>Không cần cọc</Text>
-              </GlassSurface>
-              <GlassSurface
-                effect="regular"
-                fallbackTone="dark"
-                tintColor="rgba(255, 255, 255, 0.08)"
-                style={styles.pillar}
-              >
-                <Flash size={13} color={colors.brandLight} variant="Bold" />
-                <Text style={styles.pillarText}>Xác nhận ngay</Text>
-              </GlassSurface>
-            </View>
+            <Text style={styles.metaLine}>
+              Đặt 30 giây · Không cần cọc · Xác nhận ngay
+            </Text>
           </FadeInView>
 
           <FadeInView delay={130} style={styles.actions}>
             <Button
               variant="brand"
               label="Đăng nhập"
-              leftIcon={
-                <LoginCurve size={18} color={colors.white} variant="Linear" />
-              }
               onPress={() => navigation.navigate('Login')}
             />
 
@@ -143,7 +106,6 @@ export function WelcomeScreen({ navigation }: Props): React.JSX.Element {
                 tintColor="rgba(255, 255, 255, 0.14)"
                 style={styles.glassSecondaryBtn}
               >
-                <User size={18} color={colors.white} variant="Linear" />
                 <Text style={styles.glassSecondaryText}>Tạo tài khoản mới</Text>
               </GlassSurface>
             </AnimatedPressable>
@@ -186,13 +148,13 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   subBrand: {
-    fontSize: 13.5,
-    color: 'rgba(255, 255, 255, 0.72)',
-    fontWeight: '500',
-    letterSpacing: 0.2,
+    fontSize: 11.5,
+    color: 'rgba(255, 255, 255, 0.60)',
+    fontWeight: '600',
+    letterSpacing: 2.2,
   },
   bottomSection: {
-    gap: 24,
+    gap: 26,
   },
   pitchBlock: {
     gap: 10,
@@ -209,41 +171,31 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.76)',
     lineHeight: 21,
   },
-  pillarRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+  metaLine: {
     marginTop: 4,
-  },
-  pillar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: radii.full,
-  },
-  pillarText: {
-    color: 'rgba(255, 255, 255, 0.92)',
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
+    color: colors.brandLight,
+    letterSpacing: 0.2,
   },
   actions: {
-    gap: 11,
+    gap: 12,
   },
   glassSecondaryBtn: {
     minHeight: 50,
     borderRadius: radii.full,
-    flexDirection: 'row',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
     paddingHorizontal: 20,
   },
   glassSecondaryText: {
     color: colors.white,
     fontSize: 15,
     fontWeight: '600',
+    letterSpacing: -0.1,
   },
   guestBtn: {
     paddingVertical: 10,
@@ -252,6 +204,6 @@ const styles = StyleSheet.create({
   guestText: {
     fontSize: 14,
     fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.78)',
+    color: 'rgba(255, 255, 255, 0.76)',
   },
 });

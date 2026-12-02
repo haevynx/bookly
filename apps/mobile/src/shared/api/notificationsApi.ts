@@ -1,5 +1,7 @@
 import type {
   ApiPaginatedResponse,
+  DevicePlatform,
+  DeviceTokenItem,
   NotificationItem,
 } from '@bookly/shared-types';
 import { apiPaginatedRequest, apiRequest } from './httpClient';
@@ -34,5 +36,27 @@ export const notificationsApi = {
     return apiRequest<{ updatedCount: number }>('/notifications/read-all', {
       method: 'PATCH',
     });
+  },
+
+  registerDeviceToken(payload: {
+    platform: DevicePlatform;
+    token: string;
+    deviceName?: string;
+    appVersion?: string;
+  }) {
+    return apiRequest<DeviceTokenItem>('/notifications/device-tokens', {
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  unregisterDeviceToken(token: string) {
+    return apiRequest<{ deactivatedCount: number }>(
+      '/notifications/device-tokens',
+      {
+        method: 'DELETE',
+        body: { token },
+      },
+    );
   },
 };

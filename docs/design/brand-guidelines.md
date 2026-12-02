@@ -18,9 +18,12 @@ Bookly khởi đầu với **Barber Shop** và **Hair Salon**, đồng thời ki
 
 ## 2. Nhận diện thị giác (Visual Identity)
 
-### 2.1 Wordmark & Monogram
+### 2.1 Wordmark & App Emblem (Chuẩn Apple HIG)
 - **Wordmark:** `Bookly` — đặt bằng **Be Vietnam Pro Bold (`700`)**, tracking `-0.03em`, viết thường có chữ hoa đầu (Title Case), không kéo giãn hay thêm hiệu ứng bóng chữ.
-- **Monogram (App Icon / Favicon / Collapsed Sidebar):** Chữ `B` cân đối trong khung bo góc `22%` nền **Neutral 900 (`#161514`)**, chữ trắng `#FFFFFF` kèm dấu chấm nhỏ màu **Terracotta (`#C45732`)** tạo điểm nhận diện tinh tế.
+- **App Emblem (`bookly-logo.svg` — Precision Crest):** Tuân thủ Apple Human Interface Guidelines (không đặt chữ cái đơn điệu hay biểu tượng ngôi sao AI bên trong app icon). Biểu tượng sử dụng khung Apple squircle đa lớp trên nền **Obsidian (`#181614`)** kết hợp ánh xạ đồng ấm, gồm:
+  1. **Vòng cung gương/đồng hồ hở (`Warm Ivory`):** gợi nhắc chiếc gương salon, mặt đồng hồ thời gian và khung giờ trống sẵn sàng đặt lịch.
+  2. **Hai cánh cắt vát góc 90° (10:15 & 1:30 — `Pearl Ivory` + `Terracotta Copper Glass`):** vừa mang hình thái lưỡi kéo tinh xảo, vừa là kim đồng hồ hẹn giờ, đồng thời tạo thành dấu xác nhận (`✓`) vươn qua khe hở vòng cung.
+  3. **Trục xoay tâm (`Machined Pivot Jewel`):** điểm chốt tinh cơ khí lấy cảm hứng từ đồng hồ Thụy Sĩ và trục kéo thợ tóc chuyên nghiệp.
 
 ### 2.2 Hướng nhiếp ảnh & Tài sản hình ảnh (Imagery Direction)
 - **Ánh sáng:** Tự nhiên hoặc ánh sáng studio ấm, độ tương phản trung bình, tránh ảnh lọc màu quá đà hoặc ảnh stock gượng gạo.

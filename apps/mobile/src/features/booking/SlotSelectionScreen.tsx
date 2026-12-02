@@ -1,8 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Alert,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Text } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
   CalendarRemove,
@@ -14,6 +21,9 @@ import {
 import type { RootStackParamList } from '../../navigation/types';
 import { bookingsApi } from '../../shared/api/bookingsApi';
 import type { AvailabilitySlot } from '../../shared/api/types';
+import { waitlistApi } from '../../shared/api/waitlistApi';
+import { useI18n } from '../../shared/i18n';
+import { useAuthStore } from '../../shared/store/useAuthStore';
 import {
   AnimatedPressable,
   BookingStepProgress,
@@ -23,13 +33,17 @@ import {
   Card,
   EmptyState,
   ErrorBanner,
-  LoadingView,
   ScreenHeader,
+  SlotGridSkeleton,
   StickyFooterBar,
 } from '../../shared/components/ui';
 import { useBookingDraftStore } from '../../shared/store/useBookingDraftStore';
 import {
-  colors,
+  type AppColorPalette,
+  useTheme,
+} from '../../shared/theme/ThemeProvider';
+import {
+  HAIRLINE,
   radii,
   shadows,
   spacing,
@@ -42,7 +56,7 @@ import {
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SlotSelection'>;
 
-function groupSlotsByPeriod(slots: AvailabilitySlot[]) {
+function groupSlotsByPeriod(slots: AvailabilitySlot[], iconColor: string) {
   const morning: AvailabilitySlot[] = [];
   const afternoon: AvailabilitySlot[] = [];
   const evening: AvailabilitySlot[] = [];
@@ -58,25 +72,34 @@ function groupSlotsByPeriod(slots: AvailabilitySlot[]) {
     {
       key: 'morning',
       label: 'Buổi sáng',
-      renderIcon: () => <SunFog size={17} color={colors.brand} variant="Bulk" />,
+      renderIcon: () => (
+        <SunFog size={17} color={iconColor} variant="Bulk" />
+      ),
       slots: morning,
     },
     {
       key: 'afternoon',
       label: 'Buổi chiều',
-      renderIcon: () => <Sun1 size={17} color={colors.brand} variant="Bulk" />,
+      renderIcon: () => (
+        <Sun1 size={17} color={iconColor} variant="Bulk" />
+      ),
       slots: afternoon,
     },
     {
       key: 'evening',
       label: 'Buổi tối',
-      renderIcon: () => <Moon size={17} color={colors.brand} variant="Bulk" />,
+      renderIcon: () => (
+        <Moon size={17} color={iconColor} variant="Bulk" />
+      ),
       slots: evening,
     },
   ].filter((g) => g.slots.length > 0);
 }
 
 export function SlotSelectionScreen({ navigation }: Props): React.JSX.Element {
+  const { colors, isDark } = useTheme();
+  const { t } = useI18n();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const dates = useMemo(() => getUpcomingLocalDates(14), []);
   const branch = useBookingDraftStore((s) => s.branch);
   const selectedServices = useBookingDraftStore((s) => s.selectedServices);
@@ -88,11 +111,31 @@ export function SlotSelectionScreen({ navigation }: Props): React.JSX.Element {
   );
   const clearSlotSelection = useBookingDraftStore((s) => s.clearSlotSelection);
 
+  const authStatus = useAuthStore((s) => s.status);
   const [activeDate, setActiveDate] = useState<string>(
     storedDate ?? dates[0].dateStr,
   );
 
   const serviceIds = selectedServices.map((s) => s.id);
+
+  const waitlistMutation = useMutation({
+    mutationFn: () =>
+      waitlistApi.joinWaitlist({
+        branchId: branch!.id,
+        serviceIds,
+        staffId: selectedStaff?.id ?? null,
+        preferredDate: activeDate,
+      }),
+    onSuccess: () => {
+      Alert.alert(
+        'Đã đăng ký danh sách chờ',
+        `Bookly sẽ gửi thông báo ngay khi có khách hủy lịch trong ngày ${activeDate}.`,
+      );
+    },
+    onError: (err) => {
+      Alert.alert('Thông báo danh sách chờ', err.message);
+    },
+  });
 
   const availabilityQuery = useQuery({
     queryKey: [
@@ -123,18 +166,21 @@ export function SlotSelectionScreen({ navigation }: Props): React.JSX.Element {
   };
 
   const periodGroups = useMemo(
-    () => groupSlotsByPeriod(availabilityQuery.data?.slots ?? []),
-    [availabilityQuery.data?.slots],
+    () => groupSlotsByPeriod(availabilityQuery.data?.slots ?? [], colors.brand),
+    [availabilityQuery.data?.slots, colors.brand],
   );
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+      edges={['top']}
+    >
       <ScreenHeader
-        title="Chọn ngày & giờ"
+        title={t.bookingFlow.selectSlotTitle}
         subtitle={
           selectedStaff
-            ? `Chuyên viên: ${selectedStaff.displayName}`
-            : 'Chuyên viên: Tự động phân bổ'
+            ? `${selectedStaff.displayName}`
+            : t.bookingFlow.stylistAuto
         }
         onBack={() => navigation.goBack()}
       />
@@ -180,106 +226,146 @@ export function SlotSelectionScreen({ navigation }: Props): React.JSX.Element {
         </ScrollView>
       </View>
 
-      {availabilityQuery.isLoading || availabilityQuery.isFetching ? (
-        <LoadingView label="Đang tính khung giờ trống theo thời gian thực..." />
-      ) : availabilityQuery.isError ? (
-        <View style={styles.padded}>
-          <ErrorBanner
-            message={availabilityQuery.error.message}
-            onRetry={() => {
-              void availabilityQuery.refetch();
-            }}
-          />
-        </View>
-      ) : periodGroups.length === 0 ? (
-        <EmptyState
-          icon={
-            <CalendarRemove size={26} color={colors.brand} variant="Bulk" />
-          }
-          title="Không còn khung giờ trống"
-          description="Chi nhánh hoặc nhân viên đã kín lịch hoặc nghỉ trong ngày này. Hãy chọn ngày khác."
-        />
-      ) : (
-        <ScrollView
-          contentContainerStyle={styles.slotsScroll}
-          showsVerticalScrollIndicator={false}
-        >
-          <Card style={styles.metaBar}>
-            <View style={styles.metaRow}>
-              <Clock size={15} color={colors.brand} variant="Bulk" />
-              <Text style={styles.metaText}>
-                {formatDuration(
-                  availabilityQuery.data?.totalDurationMinutes ?? 0,
-                )}
-                {' · '}Tạm tính{' '}
-                {formatVnd(availabilityQuery.data?.totalPriceAmount ?? 0)}
-              </Text>
-            </View>
-            <Text style={styles.tzText}>
-              Múi giờ: {availabilityQuery.data?.timezone}
-            </Text>
-          </Card>
-
-          {periodGroups.map((group) => (
-            <View key={group.key} style={styles.periodSection}>
-              <View style={styles.periodHeader}>
-                {group.renderIcon()}
-                <Text style={styles.periodTitle}>{group.label}</Text>
-                <Text style={styles.periodCount}>
-                  {group.slots.length} khung giờ
+      <View style={styles.body}>
+        {availabilityQuery.isPending || availabilityQuery.isFetching ? (
+          <SlotGridSkeleton />
+        ) : availabilityQuery.isError ? (
+          <View style={styles.padded}>
+            <ErrorBanner
+              message={availabilityQuery.error.message}
+              onRetry={() => {
+                void availabilityQuery.refetch();
+              }}
+            />
+          </View>
+        ) : periodGroups.length === 0 ? (
+          <ScrollView
+            contentContainerStyle={styles.centerFill}
+            refreshControl={
+              <RefreshControl
+                tintColor={colors.brand}
+                colors={[colors.brand]}
+                progressBackgroundColor={colors.surface}
+                refreshing={availabilityQuery.isRefetching}
+                onRefresh={() => {
+                  void availabilityQuery.refetch();
+                }}
+              />
+            }
+          >
+            <EmptyState
+              icon={
+                <CalendarRemove size={26} color={colors.brand} variant="Bulk" />
+              }
+              title={t.bookingFlow.noSlotsTitle}
+              description={t.bookingFlow.noSlotsDesc}
+              actionLabel={
+                waitlistMutation.isPending
+                  ? t.bookingFlow.joiningWaitlistBtn
+                  : t.bookingFlow.joinWaitlistBtn
+              }
+              onAction={() => {
+                if (authStatus !== 'authenticated') {
+                  navigation.navigate('Login');
+                  return;
+                }
+                waitlistMutation.mutate();
+              }}
+            />
+          </ScrollView>
+        ) : (
+          <ScrollView
+            contentContainerStyle={styles.slotsScroll}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                tintColor={colors.brand}
+                colors={[colors.brand]}
+                progressBackgroundColor={colors.surface}
+                refreshing={availabilityQuery.isRefetching}
+                onRefresh={() => {
+                  void availabilityQuery.refetch();
+                }}
+              />
+            }
+          >
+            <Card style={styles.metaBar}>
+              <View style={styles.metaRow}>
+                <Clock size={15} color={colors.brand} variant="Bulk" />
+                <Text style={styles.metaText}>
+                  {formatDuration(
+                    availabilityQuery.data?.totalDurationMinutes ?? 0,
+                  )}
+                  {' · '}Tạm tính{' '}
+                  {formatVnd(availabilityQuery.data?.totalPriceAmount ?? 0)}
                 </Text>
               </View>
+              <Text style={styles.tzText}>
+                Múi giờ: {availabilityQuery.data?.timezone}
+              </Text>
+            </Card>
 
-              <View style={styles.grid}>
-                {group.slots.map((slot) => {
-                  const isSelected = selectedSlot?.startAt === slot.startAt;
-                  return (
-                    <AnimatedPressable
-                      key={slot.startAt}
-                      style={[
-                        styles.slotCell,
-                        isSelected && styles.slotCellActive,
-                      ]}
-                      onPress={() => handleSelectSlot(slot)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: isSelected }}
-                    >
-                      <Text
+            {periodGroups.map((group) => (
+              <View key={group.key} style={styles.periodSection}>
+                <View style={styles.periodHeader}>
+                  {group.renderIcon()}
+                  <Text style={styles.periodTitle}>{group.label}</Text>
+                  <Text style={styles.periodCount}>
+                    {group.slots.length} khung giờ
+                  </Text>
+                </View>
+
+                <View style={styles.grid}>
+                  {group.slots.map((slot) => {
+                    const isSelected = selectedSlot?.startAt === slot.startAt;
+                    return (
+                      <AnimatedPressable
+                        key={slot.startAt}
                         style={[
-                          styles.slotTime,
-                          isSelected && styles.slotTimeActive,
+                          styles.slotCell,
+                          isSelected && styles.slotCellActive,
                         ]}
-                        numberOfLines={1}
+                        onPress={() => handleSelectSlot(slot)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
                       >
-                        {slot.localStartTime}
-                      </Text>
-                      {!selectedStaff ? (
                         <Text
                           style={[
-                            styles.slotCount,
-                            isSelected && styles.slotCountActive,
+                            styles.slotTime,
+                            isSelected && styles.slotTimeActive,
                           ]}
                           numberOfLines={1}
                         >
-                          {slot.availableStaffCount} thợ trống
+                          {slot.localStartTime}
                         </Text>
-                      ) : null}
-                    </AnimatedPressable>
-                  );
-                })}
+                        {!selectedStaff ? (
+                          <Text
+                            style={[
+                              styles.slotCount,
+                              isSelected && styles.slotCountActive,
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {slot.availableStaffCount} thợ trống
+                          </Text>
+                        ) : null}
+                      </AnimatedPressable>
+                    );
+                  })}
+                </View>
               </View>
-            </View>
-          ))}
-        </ScrollView>
-      )}
+            ))}
+          </ScrollView>
+        )}
+      </View>
 
       <StickyFooterBar>
         <Button
           variant="brand"
           label={
             selectedSlot
-              ? `Xác nhận khung giờ ${selectedSlot.localStartTime}`
-              : 'Chọn 1 khung giờ để tiếp tục'
+              ? t.bookingFlow.confirmSlotBtn(selectedSlot.localStartTime)
+              : t.bookingFlow.pickSlotHint
           }
           rightIcon={
             selectedSlot ? (
@@ -294,8 +380,11 @@ export function SlotSelectionScreen({ navigation }: Props): React.JSX.Element {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: AppColorPalette, isDark: boolean) =>
+  StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.background },
+  body: { flex: 1 },
+  centerFill: { flexGrow: 1, justifyContent: 'center' },
   dateStripContainer: {
     height: 100,
     justifyContent: 'center',
@@ -310,6 +399,8 @@ const styles = StyleSheet.create({
     height: 82,
     borderRadius: 16,
     backgroundColor: colors.surface,
+    borderWidth: isDark ? HAIRLINE : 0,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
@@ -317,6 +408,7 @@ const styles = StyleSheet.create({
   },
   dateChipActive: {
     backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   dateWeekday: { fontSize: 11.5, fontWeight: '600', color: colors.textSecondary },
   dateNumber: {
@@ -326,8 +418,11 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   dateMonth: { fontSize: 11, color: colors.textMuted },
-  dateTextActive: { color: colors.white },
-  dateMonthActive: { color: colors.brandLight },
+  dateTextActive: { color: colors.primaryForeground },
+  dateMonthActive: {
+    color: isDark ? '#B84A24' : colors.brandLight,
+    fontWeight: '600',
+  },
   padded: { padding: spacing.md },
   slotsScroll: {
     paddingHorizontal: spacing.md,
@@ -378,6 +473,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     borderRadius: radii.md,
     backgroundColor: colors.surface,
+    borderWidth: isDark ? HAIRLINE : 0,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
@@ -385,6 +482,7 @@ const styles = StyleSheet.create({
   },
   slotCellActive: {
     backgroundColor: colors.brand,
+    borderColor: colors.brand,
   },
   slotTime: {
     fontSize: 15.5,

@@ -1,4 +1,7 @@
-import type { AuthResponseData } from '@bookly/shared-types';
+import type {
+  AuthResponseData,
+  ForgotPasswordResponse,
+} from '@bookly/shared-types';
 import { apiRequest } from './httpClient';
 
 export const authApi = {
@@ -17,6 +20,22 @@ export const authApi = {
 
   login(payload: { email: string; password: string }) {
     return apiRequest<AuthResponseData>('/auth/login', {
+      method: 'POST',
+      body: payload,
+      skipAuth: true,
+    });
+  },
+
+  forgotPassword(email: string) {
+    return apiRequest<ForgotPasswordResponse>('/auth/forgot-password', {
+      method: 'POST',
+      body: { email },
+      skipAuth: true,
+    });
+  },
+
+  resetPassword(payload: { email: string; otp: string; newPassword: string }) {
+    return apiRequest<{ message: string }>('/auth/reset-password', {
       method: 'POST',
       body: payload,
       skipAuth: true,

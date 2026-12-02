@@ -28,6 +28,7 @@ import { isUUID } from 'class-validator';
 import { RequireBusinessRoles } from '../auth/decorators/business-roles.decorator';
 import type { AuthenticatedRequest } from '../auth/types/authenticated-user.type';
 import { AssignStaffServicesDto } from './dto/assign-staff-services.dto';
+import { CreateStaffPortfolioImageDto } from './dto/create-staff-portfolio-image.dto';
 import { CreateStaffDto } from './dto/create-staff.dto';
 import { UpdateStaffDto } from './dto/update-staff.dto';
 import { StaffService } from './staff.service';
@@ -115,5 +116,32 @@ export class StaffController {
     @Body() dto: AssignStaffServicesDto,
   ) {
     return this.staffService.assignStaffServices(businessId, staffId, dto);
+  }
+
+  @Post(':staffId/portfolio')
+  @RequireBusinessRoles(BusinessMemberRole.OWNER, BusinessMemberRole.STAFF)
+  @ApiOperation({ summary: 'Add a haircut portfolio photo for a stylist' })
+  @ApiCreatedResponse({ description: 'Portfolio photo added' })
+  async addPortfolioImage(
+    @Param('businessId', new ParseUUIDPipe({ version: '4' }))
+    businessId: string,
+    @Param('staffId', new ParseUUIDPipe({ version: '4' })) staffId: string,
+    @Body() dto: CreateStaffPortfolioImageDto,
+  ) {
+    return this.staffService.addPortfolioImage(businessId, staffId, dto);
+  }
+
+  @Delete(':staffId/portfolio/:imageId')
+  @RequireBusinessRoles(BusinessMemberRole.OWNER, BusinessMemberRole.STAFF)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Remove a haircut portfolio photo from a stylist' })
+  @ApiNoContentResponse({ description: 'Portfolio photo deleted' })
+  async deletePortfolioImage(
+    @Param('businessId', new ParseUUIDPipe({ version: '4' }))
+    businessId: string,
+    @Param('staffId', new ParseUUIDPipe({ version: '4' })) staffId: string,
+    @Param('imageId', new ParseUUIDPipe({ version: '4' })) imageId: string,
+  ): Promise<void> {
+    await this.staffService.deletePortfolioImage(businessId, staffId, imageId);
   }
 }

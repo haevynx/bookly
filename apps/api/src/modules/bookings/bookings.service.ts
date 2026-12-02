@@ -20,10 +20,12 @@ import { randomBytes } from 'node:crypto';
 import type { PaginatedResult } from '../../common/interceptors/response-transform.interceptor';
 import { PrismaService } from '../../database/prisma.service';
 import type { RequestBusinessMembership } from '../auth/types/authenticated-user.type';
+import { LoyaltyService } from '../loyalty/loyalty.service';
 import {
   AvailabilityService,
   type StaffDayAvailability,
 } from '../schedules/availability.service';
+import { VouchersService } from '../vouchers/vouchers.service';
 import { isIntervalContained } from '../schedules/utils/interval.helper';
 import {
   getLocalDateParts,
@@ -99,6 +101,17 @@ const BOOKING_DETAIL_INCLUDE = {
       createdAt: true,
     },
   },
+  review: {
+    select: {
+      id: true,
+      branchRating: true,
+      staffRating: true,
+      comment: true,
+      ownerReply: true,
+      ownerRepliedAt: true,
+      createdAt: true,
+    },
+  },
 } as const;
 
 type BookingWithDetail = Prisma.BookingGetPayload<{
@@ -113,6 +126,8 @@ export class BookingsService {
     private readonly prisma: PrismaService,
     private readonly availabilityService: AvailabilityService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly vouchersService: VouchersService,
+    private readonly loyaltyService: LoyaltyService,
   ) {}
 
   // ============================================================================
@@ -280,6 +295,30 @@ export class BookingsService {
             ? BookingStatus.CONFIRMED
             : BookingStatus.PENDING;
 
+          // 5b. Apply promotional voucher atomically inside the transaction if provided
+          const subtotalPriceAmount = chosen.totalPriceAmount;
+          let discountAmount = 0;
+          let voucherId: string | null = null;
+          let voucherCodeSnapshot: string | null = null;
+
+          if (dto.voucherCode && dto.voucherCode.trim().length > 0) {
+            const applied =
+              await this.vouchersService.consumeVoucherInTransaction(tx, {
+                businessId: branch.businessId,
+                branchId: branch.id,
+                code: dto.voucherCode,
+                subtotalAmount: subtotalPriceAmount,
+              });
+            voucherId = applied.voucherId;
+            voucherCodeSnapshot = applied.code;
+            discountAmount = applied.discountAmount;
+          }
+
+          const finalPriceAmount = Math.max(
+            0,
+            subtotalPriceAmount - discountAmount,
+          );
+
           // 6. Persist Booking + Snapshot Items + Initial Status History atomically
           // Layer 3 (PostgreSQL Exclusion Constraint bookings_no_overlapping_staff_slot)
           // enforces mathematical non-overlap even if any lock were bypassed.
@@ -297,7 +336,11 @@ export class BookingsService {
               occupiedEndAt,
               totalDurationMinutes: chosen.totalDurationMinutes,
               bufferAfterMinutes,
-              totalPriceAmount: chosen.totalPriceAmount,
+              subtotalPriceAmount,
+              discountAmount,
+              totalPriceAmount: finalPriceAmount,
+              voucherId,
+              voucherCodeSnapshot,
               currency: branch.currency,
               paymentMethod: PaymentMethod.PAY_AT_STORE,
               paymentStatus: PaymentStatus.UNPAID,
@@ -857,20 +900,103 @@ export class BookingsService {
     const currentStatus = booking.status as BookingStatus;
     assertValidBookingTransition(currentStatus, BookingStatus.COMPLETED);
 
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const completed = await tx.booking.update({
+        where: { id: booking.id },
+        data: {
+          status: BookingStatus.COMPLETED,
+          ...(dto.paymentStatus ? { paymentStatus: dto.paymentStatus } : {}),
+          ...(dto.internalNote !== undefined
+            ? { internalNote: dto.internalNote }
+            : {}),
+          statusHistories: {
+            create: {
+              fromStatus: currentStatus,
+              toStatus: BookingStatus.COMPLETED,
+              changedBy: actorUserId,
+              reason: 'Completed by shop',
+            },
+          },
+        },
+        include: BOOKING_DETAIL_INCLUDE,
+      });
+
+      await this.loyaltyService.awardForCompletedBooking(tx, {
+        userId: completed.customerId,
+        businessId: completed.businessId,
+        bookingId: completed.id,
+        bookingCode: completed.bookingCode,
+        branchName: completed.branch.name,
+        totalPriceAmount: completed.totalPriceAmount,
+      });
+
+      return completed;
+    });
+
+    return this.serializeBooking(updated, true);
+  }
+
+  async checkInByCode(
+    businessId: string,
+    actorUserId: string,
+    bookingCode: string,
+    membership?: RequestBusinessMembership,
+  ) {
+    const normalized = bookingCode.trim().toUpperCase();
+    const booking = await this.prisma.booking.findFirst({
+      where: {
+        businessId,
+        bookingCode: normalized,
+        deletedAt: null,
+      },
+      include: BOOKING_DETAIL_INCLUDE,
+    });
+
+    if (!booking) {
+      throw new NotFoundException({
+        code: 'RESOURCE_NOT_FOUND',
+        message: `Không tìm thấy lịch hẹn với mã ${normalized} tại cửa hàng này`,
+      });
+    }
+
+    if (
+      membership?.role === BusinessMemberRole.STAFF &&
+      membership.branchId &&
+      booking.branchId !== membership.branchId
+    ) {
+      throw new ForbiddenException({
+        code: 'TENANT_ACCESS_DENIED',
+        message: 'Lịch hẹn này thuộc chi nhánh khác',
+      });
+    }
+
+    const currentStatus = booking.status as BookingStatus;
+    if (currentStatus === BookingStatus.IN_PROGRESS && booking.checkedInAt) {
+      return this.serializeBooking(booking, true);
+    }
+
+    if (
+      currentStatus !== BookingStatus.CONFIRMED &&
+      currentStatus !== BookingStatus.PENDING
+    ) {
+      throw new BadRequestException({
+        code: 'INVALID_BOOKING_TRANSITION',
+        message: `Không thể check-in lịch hẹn ở trạng thái ${currentStatus}`,
+      });
+    }
+
+    const now = new Date();
     const updated = await this.prisma.booking.update({
       where: { id: booking.id },
       data: {
-        status: BookingStatus.COMPLETED,
-        ...(dto.paymentStatus ? { paymentStatus: dto.paymentStatus } : {}),
-        ...(dto.internalNote !== undefined
-          ? { internalNote: dto.internalNote }
-          : {}),
+        status: BookingStatus.IN_PROGRESS,
+        checkedInAt: now,
         statusHistories: {
           create: {
             fromStatus: currentStatus,
-            toStatus: BookingStatus.COMPLETED,
+            toStatus: BookingStatus.IN_PROGRESS,
             changedBy: actorUserId,
-            reason: 'Completed by shop',
+            reason: 'QR Check-in at store',
           },
         },
       },
@@ -1258,7 +1384,16 @@ export class BookingsService {
       occupiedEndAt: booking.occupiedEndAt.toISOString(),
       totalDurationMinutes: booking.totalDurationMinutes,
       bufferAfterMinutes: booking.bufferAfterMinutes,
+      subtotalPriceAmount:
+        booking.subtotalPriceAmount > 0
+          ? booking.subtotalPriceAmount
+          : booking.totalPriceAmount + booking.discountAmount,
+      discountAmount: booking.discountAmount,
       totalPriceAmount: booking.totalPriceAmount,
+      voucherCodeSnapshot: booking.voucherCodeSnapshot,
+      checkedInAt: booking.checkedInAt
+        ? booking.checkedInAt.toISOString()
+        : null,
       currency: booking.currency,
       paymentMethod: booking.paymentMethod,
       paymentStatus: booking.paymentStatus,
@@ -1284,6 +1419,19 @@ export class BookingsService {
         reason: h.reason,
         createdAt: h.createdAt.toISOString(),
       })),
+      review: booking.review
+        ? {
+            id: booking.review.id,
+            branchRating: booking.review.branchRating,
+            staffRating: booking.review.staffRating,
+            comment: booking.review.comment,
+            ownerReply: booking.review.ownerReply,
+            ownerRepliedAt: booking.review.ownerRepliedAt
+              ? booking.review.ownerRepliedAt.toISOString()
+              : null,
+            createdAt: booking.review.createdAt.toISOString(),
+          }
+        : null,
       createdAt: booking.createdAt.toISOString(),
       updatedAt: booking.updatedAt.toISOString(),
     };

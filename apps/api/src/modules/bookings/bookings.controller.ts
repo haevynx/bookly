@@ -27,6 +27,7 @@ import type {
 } from '../auth/types/authenticated-user.type';
 import { BookingsService } from './bookings.service';
 import { CancelBookingDto } from './dto/cancel-booking.dto';
+import { CheckInBookingDto } from './dto/check-in-booking.dto';
 import { CompleteBookingDto } from './dto/complete-booking.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { ListBusinessBookingsQueryDto } from './dto/list-business-bookings-query.dto';
@@ -134,6 +135,28 @@ export class BookingsController {
     return this.bookingsService.listBusinessBookings(
       businessId,
       query,
+      req.businessMembership,
+    );
+  }
+
+  @Post('businesses/:businessId/bookings/check-in')
+  @RequireBusinessRoles(BusinessMemberRole.OWNER, BusinessMemberRole.STAFF)
+  @ApiOperation({
+    summary:
+      'QR / code check-in at reception (transitions booking to IN_PROGRESS and stamps checkedInAt)',
+  })
+  @ApiOkResponse({ description: 'Booking checked in' })
+  async checkInBooking(
+    @Param('businessId', new ParseUUIDPipe({ version: '4' }))
+    businessId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CheckInBookingDto,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.bookingsService.checkInByCode(
+      businessId,
+      user.id,
+      dto.bookingCode,
       req.businessMembership,
     );
   }

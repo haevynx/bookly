@@ -12,6 +12,7 @@ import {
 } from '@bookly/shared-types';
 import { isUUID } from 'class-validator';
 import type { PaginatedResult } from '../../common/interceptors/response-transform.interceptor';
+import { calculateDistanceKm, toNumberOrNull } from '../../common/utils/geo.helper';
 import { resolveEffectiveServicePricing } from '../../common/utils/service-pricing.helper';
 import { slugifyText } from '../../common/utils/slug.helper';
 import { PrismaService } from '../../database/prisma.service';
@@ -24,7 +25,12 @@ import { UpdateBranchDto } from './dto/update-branch.dto';
 import { UpdateBusinessStatusDto } from './dto/update-business-status.dto';
 import { UpdateBusinessDto } from './dto/update-business.dto';
 
-const ALLOWED_BUSINESS_SORT_FIELDS = new Set(['createdAt', 'name']);
+const ALLOWED_BUSINESS_SORT_FIELDS = new Set([
+  'createdAt',
+  'name',
+  'rating',
+  'nearest',
+]);
 
 @Injectable()
 export class BusinessesService {
@@ -92,14 +98,24 @@ export class BusinessesService {
       query.sortBy && ALLOWED_BUSINESS_SORT_FIELDS.has(query.sortBy)
         ? query.sortBy
         : 'createdAt';
+    const hasCoords =
+      typeof query.lat === 'number' && typeof query.lng === 'number';
     const skip = (query.page - 1) * query.limit;
 
-    const [items, total] = await this.prisma.$transaction([
+    const orderBy: Prisma.BusinessOrderByWithRelationInput[] =
+      sortBy === 'rating'
+        ? [{ ratingAvg: 'desc' }, { reviewCount: 'desc' }, { createdAt: 'desc' }]
+        : sortBy === 'name'
+          ? [{ name: query.sortOrder }]
+          : [{ createdAt: query.sortOrder }];
+
+    const [rawItems, total] = await this.prisma.$transaction([
       this.prisma.business.findMany({
         where,
-        orderBy: { [sortBy]: query.sortOrder },
-        skip,
-        take: query.limit,
+        orderBy,
+        ...(sortBy === 'nearest' && hasCoords
+          ? {}
+          : { skip, take: query.limit }),
         select: {
           id: true,
           name: true,
@@ -109,6 +125,8 @@ export class BusinessesService {
           logoUrl: true,
           coverUrl: true,
           phone: true,
+          ratingAvg: true,
+          reviewCount: true,
           branches: {
             where: branchFilter,
             orderBy: { createdAt: 'asc' },
@@ -120,8 +138,13 @@ export class BusinessesService {
               ward: true,
               district: true,
               city: true,
+              latitude: true,
+              longitude: true,
               timezone: true,
               currency: true,
+              autoConfirmBookings: true,
+              ratingAvg: true,
+              reviewCount: true,
             },
           },
         },
@@ -129,8 +152,53 @@ export class BusinessesService {
       this.prisma.business.count({ where }),
     ]);
 
+    const enriched = rawItems.map((biz) => {
+      const branches = biz.branches.map((branch) => {
+        const lat = toNumberOrNull(branch.latitude);
+        const lng = toNumberOrNull(branch.longitude);
+        const distanceKm =
+          hasCoords && lat !== null && lng !== null
+            ? calculateDistanceKm(query.lat!, query.lng!, lat, lng)
+            : null;
+        return {
+          ...branch,
+          latitude: lat,
+          longitude: lng,
+          ratingAvg: Number(branch.ratingAvg),
+          distanceKm,
+        };
+      });
+
+      const validDistances = branches
+        .map((b) => b.distanceKm)
+        .filter((d): d is number => d !== null);
+      const nearestDistanceKm =
+        validDistances.length > 0 ? Math.min(...validDistances) : null;
+
+      return {
+        ...biz,
+        ratingAvg: Number(biz.ratingAvg),
+        nearestDistanceKm,
+        branches,
+      };
+    });
+
+    const sortedItems =
+      sortBy === 'nearest' && hasCoords
+        ? [...enriched]
+            .sort((a, b) => {
+              if (a.nearestDistanceKm === null && b.nearestDistanceKm === null) {
+                return b.ratingAvg - a.ratingAvg;
+              }
+              if (a.nearestDistanceKm === null) return 1;
+              if (b.nearestDistanceKm === null) return -1;
+              return a.nearestDistanceKm - b.nearestDistanceKm;
+            })
+            .slice(skip, skip + query.limit)
+        : enriched;
+
     return {
-      items,
+      items: sortedItems,
       pagination: {
         page: query.page,
         limit: query.limit,
@@ -159,6 +227,8 @@ export class BusinessesService {
         coverUrl: true,
         phone: true,
         email: true,
+        ratingAvg: true,
+        reviewCount: true,
         branches: {
           where: { deletedAt: null, isActive: true },
           orderBy: { createdAt: 'asc' },
@@ -176,6 +246,8 @@ export class BusinessesService {
             timezone: true,
             currency: true,
             autoConfirmBookings: true,
+            ratingAvg: true,
+            reviewCount: true,
             images: {
               orderBy: [{ isCover: 'desc' }, { sortOrder: 'asc' }],
               select: {
@@ -198,7 +270,16 @@ export class BusinessesService {
       });
     }
 
-    return business;
+    return {
+      ...business,
+      ratingAvg: Number(business.ratingAvg),
+      branches: business.branches.map((branch) => ({
+        ...branch,
+        latitude: toNumberOrNull(branch.latitude),
+        longitude: toNumberOrNull(branch.longitude),
+        ratingAvg: Number(branch.ratingAvg),
+      })),
+    };
   }
 
   async getPublicBranchDetail(branchId: string) {
@@ -231,6 +312,8 @@ export class BusinessesService {
         maxAdvanceBookingDays: true,
         cancellationDeadlineMinutes: true,
         autoConfirmBookings: true,
+        ratingAvg: true,
+        reviewCount: true,
         business: {
           select: {
             id: true,
@@ -276,6 +359,9 @@ export class BusinessesService {
 
     return {
       ...branch,
+      latitude: toNumberOrNull(branch.latitude),
+      longitude: toNumberOrNull(branch.longitude),
+      ratingAvg: Number(branch.ratingAvg),
       services,
       staff,
     };
@@ -430,6 +516,19 @@ export class BusinessesService {
         title: true,
         bio: true,
         avatarUrl: true,
+        ratingAvg: true,
+        reviewCount: true,
+        portfolioImages: {
+          orderBy: { sortOrder: 'asc' },
+          select: {
+            id: true,
+            staffId: true,
+            url: true,
+            caption: true,
+            sortOrder: true,
+            createdAt: true,
+          },
+        },
         staffServices: {
           where:
             serviceIds.length > 0
@@ -451,6 +550,11 @@ export class BusinessesService {
     });
 
     return staffList.map((member) => {
+      const portfolioImages = member.portfolioImages.map((img) => ({
+        ...img,
+        createdAt: img.createdAt.toISOString(),
+      }));
+
       if (serviceIds.length === 0) {
         return {
           id: member.id,
@@ -458,6 +562,9 @@ export class BusinessesService {
           title: member.title,
           bio: member.bio,
           avatarUrl: member.avatarUrl,
+          ratingAvg: Number(member.ratingAvg),
+          reviewCount: member.reviewCount,
+          portfolioImages,
         };
       }
 
@@ -484,6 +591,9 @@ export class BusinessesService {
         title: member.title,
         bio: member.bio,
         avatarUrl: member.avatarUrl,
+        ratingAvg: Number(member.ratingAvg),
+        reviewCount: member.reviewCount,
+        portfolioImages,
         estimatedTotalPriceAmount,
         estimatedTotalDurationMinutes,
       };

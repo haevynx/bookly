@@ -1,5 +1,6 @@
-import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useQuery } from '@tanstack/react-query';
@@ -10,6 +11,7 @@ import {
   Clock,
   Location,
   Shop,
+  Star1,
   TickCircle,
 } from 'iconsax-react-nativejs';
 import type { RootStackParamList } from '../../navigation/types';
@@ -19,6 +21,7 @@ import {
   FadeInView,
 } from '../../shared/components/AnimatedPrimitives';
 import { CoverImage } from '../../shared/components/CoverImage';
+import { FavoriteHeartButton } from '../../shared/components/FavoriteHeartButton';
 import { GlassSurface } from '../../shared/components/GlassSurface';
 import {
   Card,
@@ -29,7 +32,13 @@ import {
   SectionLabel,
   StatusBadge,
 } from '../../shared/components/ui';
-import { colors, HAIRLINE, radii, spacing } from '../../shared/theme/tokens';
+import { useFavorites } from '../../shared/hooks/useFavorites';
+import { useI18n } from '../../shared/i18n';
+import {
+  type AppColorPalette,
+  useTheme,
+} from '../../shared/theme/ThemeProvider';
+import { HAIRLINE, radii, spacing } from '../../shared/theme/tokens';
 import { formatCategoryLabel } from '../../shared/utils/format';
 import { resolveEditorialCover } from '../../shared/utils/media';
 
@@ -40,6 +49,10 @@ export function BusinessDetailScreen({
   route,
 }: Props): React.JSX.Element {
   const { businessIdOrSlug, businessName } = route.params;
+  const { colors } = useTheme();
+  const { t } = useI18n();
+  const { isFavorite, toggleFavorite } = useFavorites();
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
   const query = useQuery({
     queryKey: ['business', businessIdOrSlug],
@@ -53,9 +66,15 @@ export function BusinessDetailScreen({
   });
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+      edges={['bottom']}
+    >
       {query.isLoading ? (
-        <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <SafeAreaView
+          style={[styles.safeArea, { backgroundColor: colors.background }]}
+          edges={['top']}
+        >
           <CardSkeletonList count={3} />
         </SafeAreaView>
       ) : query.isError ? (
@@ -68,7 +87,10 @@ export function BusinessDetailScreen({
           />
         </SafeAreaView>
       ) : !query.data ? (
-        <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <SafeAreaView
+          style={[styles.safeArea, { backgroundColor: colors.background }]}
+          edges={['top']}
+        >
           <EmptyState
             icon={<Shop size={26} color={colors.brand} variant="Bulk" />}
             title="Không tìm thấy cửa hàng"
@@ -78,6 +100,17 @@ export function BusinessDetailScreen({
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              tintColor={colors.brand}
+              colors={[colors.brand]}
+              progressBackgroundColor={colors.surface}
+              refreshing={query.isRefetching}
+              onRefresh={() => {
+                void query.refetch();
+              }}
+            />
+          }
         >
           {/* Full-Bleed Editorial Hero Cover with Liquid Glass Controls */}
           <CoverImage uri={coverUri} height={284} scrimOpacity={0.84}>
@@ -111,7 +144,7 @@ export function BusinessDetailScreen({
                     style={styles.glassPill}
                   >
                     <Text style={styles.glassPillText}>
-                      {query.data.branches.length} cơ sở hoạt động
+                      {t.bookingFlow.branchesActive(query.data.branches.length)}
                     </Text>
                   </GlassSurface>
                 </View>
@@ -147,8 +180,8 @@ export function BusinessDetailScreen({
             ) : null}
 
             <SectionLabel
-              title="Chọn chi nhánh"
-              trailing={`${query.data.branches.length} địa điểm`}
+              title={t.bookingFlow.chooseBranch}
+              trailing={t.bookingFlow.locationsCount(query.data.branches.length)}
             />
 
             {query.data.branches.map((branch, idx) => (
@@ -168,7 +201,31 @@ export function BusinessDetailScreen({
                 >
                   <Card style={styles.branchCard}>
                     <View style={styles.branchTop}>
-                      <Text style={styles.branchName}>{branch.name}</Text>
+                      <View style={styles.branchTitleWrap}>
+                        <Text style={styles.branchName}>{branch.name}</Text>
+                        {(branch.reviewCount ?? 0) > 0 ? (
+                          <View style={styles.branchRatingRow}>
+                            <Star1 size={12} color="#F59E0B" variant="Bold" />
+                            <Text style={styles.branchRatingText}>
+                              {(branch.ratingAvg ?? 0).toFixed(1)} (
+                              {branch.reviewCount})
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      <FavoriteHeartButton
+                        favorited={isFavorite(branch.id)}
+                        tone="surface"
+                        size={34}
+                        onPress={() =>
+                          toggleFavorite(branch.id, () =>
+                            navigation.navigate('Login'),
+                          )
+                        }
+                      />
+                    </View>
+
+                    <View style={styles.badgeWrap}>
                       <StatusBadge
                         icon={
                           branch.autoConfirmBookings ? (
@@ -187,8 +244,8 @@ export function BusinessDetailScreen({
                         }
                         label={
                           branch.autoConfirmBookings
-                            ? 'Xác nhận ngay'
-                            : 'Chờ duyệt'
+                            ? t.bookingFlow.instantConfirm
+                            : t.bookingFlow.manualConfirm
                         }
                         color={
                           branch.autoConfirmBookings
@@ -218,7 +275,7 @@ export function BusinessDetailScreen({
 
                     <View style={styles.ctaRow}>
                       <Text style={styles.ctaHint}>
-                        Xem bảng giá, chuyên viên &amp; đặt lịch
+                        {t.bookingFlow.viewPricesAndBook}
                       </Text>
                       <ArrowRight
                         size={16}
@@ -237,7 +294,8 @@ export function BusinessDetailScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: AppColorPalette) =>
+  StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.background },
   padded: { flex: 1, padding: spacing.md },
   scrollContent: { paddingBottom: spacing.xl },
@@ -313,8 +371,25 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  branchName: {
+  branchTitleWrap: {
     flex: 1,
+    gap: 3,
+  },
+  branchRatingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  branchRatingText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    fontVariant: ['tabular-nums'],
+  },
+  badgeWrap: {
+    alignSelf: 'flex-start',
+  },
+  branchName: {
     fontSize: 16.5,
     fontWeight: '700',
     color: colors.textPrimary,

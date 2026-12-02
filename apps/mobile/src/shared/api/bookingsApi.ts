@@ -27,6 +27,7 @@ export const bookingsApi = {
       staffId?: string | null;
       startAt: string;
       customerNote?: string;
+      voucherCode?: string;
     },
     idempotencyKey: string,
   ) {

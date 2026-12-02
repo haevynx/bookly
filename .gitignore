@@ -45,3 +45,6 @@ apps/mobile/android/local.properties
 *.keystore
 !apps/mobile/android/app/debug.keystore
 .metro-health-check*
+
+# Uploaded user avatars
+apps/api/uploads/

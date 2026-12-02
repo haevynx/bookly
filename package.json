@@ -9,6 +9,8 @@
   "scripts": {
     "dev:api": "pnpm --filter @bookly/api start:dev",
     "dev:mobile": "pnpm --filter @bookly/mobile start",
+    "dev:ios": "pnpm --filter @bookly/mobile run ios",
+    "dev:android": "pnpm --filter @bookly/mobile run android",
     "dev:admin": "pnpm --filter @bookly/admin dev",
     "build": "pnpm --filter @bookly/shared-types build && pnpm --filter @bookly/design-tokens build && pnpm --filter @bookly/api build && pnpm --filter @bookly/admin build",
     "build:shared": "pnpm --filter @bookly/shared-types build && pnpm --filter @bookly/design-tokens build",

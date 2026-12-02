@@ -23,4 +23,24 @@ export const usersApi = {
       body: payload,
     });
   },
+
+  deleteMe(password: string) {
+    return apiRequest<{ message: string }>('/users/me', {
+      method: 'DELETE',
+      body: { password },
+    });
+  },
+
+  uploadAvatar(dataUrl: string) {
+    return apiRequest<UserProfile>('/users/me/avatar', {
+      method: 'POST',
+      body: { dataUrl },
+    });
+  },
+
+  removeAvatar() {
+    return apiRequest<UserProfile>('/users/me/avatar', {
+      method: 'DELETE',
+    });
+  },
 };

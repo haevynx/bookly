@@ -1,33 +1,57 @@
 <svg width="512" height="512" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="bg" x1="14" y1="8" x2="106" y2="114" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#2A2724"/>
-      <stop offset="55%" stop-color="#191715"/>
-      <stop offset="100%" stop-color="#100F0E"/>
+    <linearGradient id="bg" x1="16" y1="6" x2="104" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2B2724"/>
+      <stop offset="52%" stop-color="#181614"/>
+      <stop offset="100%" stop-color="#0E0D0C"/>
     </linearGradient>
-    <radialGradient id="glow" cx="28%" cy="22%" r="72%">
-      <stop offset="0%" stop-color="#DC724E" stop-opacity="0.32"/>
-      <stop offset="65%" stop-color="#A94624" stop-opacity="0.06"/>
+    <radialGradient id="glow" cx="72%" cy="26%" r="68%">
+      <stop offset="0%" stop-color="#E27349" stop-opacity="0.34"/>
+      <stop offset="52%" stop-color="#AD4B22" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#0E0D0C" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bounce" cx="28%" cy="84%" r="55%">
+      <stop offset="0%" stop-color="#F3EAE2" stop-opacity="0.09"/>
       <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="rim" x1="60" y1="2" x2="60" y2="118" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
-      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.03"/>
+      <stop offset="42%" stop-color="#FFFFFF" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.04"/>
     </linearGradient>
-    <linearGradient id="mark" x1="34" y1="26" x2="88" y2="96" gradientUnits="userSpaceOnUse">
+    <linearGradient id="ring" x1="24" y1="28" x2="90" y2="96" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFFFFF"/>
-      <stop offset="100%" stop-color="#F3E8E1"/>
+      <stop offset="58%" stop-color="#F4ECE5"/>
+      <stop offset="100%" stop-color="#DCD1C7"/>
     </linearGradient>
-    <linearGradient id="spark" x1="68" y1="30" x2="86" y2="48" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F3946E"/>
-      <stop offset="100%" stop-color="#C85830"/>
+    <linearGradient id="arm" x1="42" y1="46" x2="60" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E4D9CF"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="94" y1="26" x2="52" y2="68" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59870"/>
+      <stop offset="44%" stop-color="#D56036"/>
+      <stop offset="100%" stop-color="#9E3B1A"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="91" y1="27" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF0E7" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#FFF0E7" stop-opacity="0"/>
     </linearGradient>
   </defs>
   <path d="M 60 3 C 96 3 117 14 117 60 C 117 106 96 117 60 117 C 24 117 3 106 3 60 C 3 14 24 3 60 3 Z" fill="url(#bg)"/>
   <path d="M 60 3 C 96 3 117 14 117 60 C 117 106 96 117 60 117 C 24 117 3 106 3 60 C 3 14 24 3 60 3 Z" fill="url(#glow)"/>
+  <path d="M 60 3 C 96 3 117 14 117 60 C 117 106 96 117 60 117 C 24 117 3 106 3 60 C 3 14 24 3 60 3 Z" fill="url(#bounce)"/>
+  <circle cx="58" cy="62" r="32" fill="#FFFFFF" fill-opacity="0.032"/>
+  <circle cx="58" cy="62" r="32" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2.2"/>
+  <path d="M 90.0 62.6 A 32 32 0 1 1 57.4 30.0" stroke="#000000" stroke-opacity="0.32" stroke-width="10.8" stroke-linecap="round" transform="translate(0 2)"/>
+  <path d="M 90.0 62.6 A 32 32 0 1 1 57.4 30.0" stroke="url(#ring)" stroke-width="10" stroke-linecap="round"/>
+  <path d="M 58 62 L 45.2 49.2" stroke="#000000" stroke-opacity="0.28" stroke-width="10.2" stroke-linecap="round" transform="translate(0 1.8)"/>
+  <path d="M 58 62 L 45.2 49.2" stroke="url(#arm)" stroke-width="9.2" stroke-linecap="round"/>
+  <path d="M 54.0 58.0 Q 71.8 40.4 89.6 25.8 C 92.2 23.6 95.6 26.8 93.4 29.6 Q 78.6 47.4 62.0 66.0 A 5.65 5.65 0 0 1 54.0 58.0 Z" fill="#000000" fill-opacity="0.38" transform="translate(0 2.6)"/>
+  <path d="M 54.0 58.0 Q 71.8 40.4 89.6 25.8 C 92.2 23.6 95.6 26.8 93.4 29.6 Q 78.6 47.4 62.0 66.0 A 5.65 5.65 0 0 1 54.0 58.0 Z" fill="url(#blade)"/>
+  <path d="M 57.2 57.4 Q 73.2 41.6 89.2 28.0" stroke="url(#sheen)" stroke-width="1.7" stroke-linecap="round"/>
+  <circle cx="58" cy="62" r="5.5" fill="#181614"/>
+  <circle cx="58" cy="62" r="3.6" fill="#FFF8F3"/>
+  <circle cx="58" cy="62" r="1.6" fill="#C45732"/>
   <path d="M 60 4 C 95.2 4 116 14.8 116 60 C 116 105.2 95.2 116 60 116 C 24.8 116 4 105.2 4 60 C 4 14.8 24.8 4 60 4 Z" stroke="url(#rim)" stroke-width="1.5"/>
-  <path d="M 38 30 C 38 27.2 40.2 25 43 25 L 59 25 C 71.5 25 79.5 31.8 79.5 41.8 C 79.5 48.8 75.2 54.2 68.4 56.6 C 77.6 58.6 84 65.8 84 75.4 C 84 87.2 74.6 95 59.8 95 L 43 95 C 40.2 95 38 92.8 38 90 Z M 51.5 36.2 L 51.5 52.6 L 58.6 52.6 C 63.8 52.6 66.8 49.4 66.8 44.4 C 66.8 39.2 63.8 36.2 58.6 36.2 Z M 51.5 63.2 L 51.5 83.6 L 60.4 83.6 C 66.8 83.6 70.6 79.8 70.6 73.4 C 70.6 67 66.8 63.2 60.4 63.2 Z" fill="url(#mark)" fill-rule="evenodd"/>
-  <path d="M 85 26 C 85.4 31.2 87.8 33.6 93 34 C 87.8 34.4 85.4 36.8 85 42 C 84.6 36.8 82.2 34.4 77 34 C 82.2 33.6 84.6 31.2 85 26 Z" fill="url(#spark)"/>
-  <circle cx="85" cy="34" r="2.1" fill="#FFE4D6" opacity="0.9"/>
 </svg>

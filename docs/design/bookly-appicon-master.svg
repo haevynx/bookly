@@ -1,0 +1,52 @@
+<svg width="1024" height="1024" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="12" y1="0" x2="108" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2D2926"/>
+      <stop offset="52%" stop-color="#181614"/>
+      <stop offset="100%" stop-color="#0D0C0B"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="74%" cy="24%" r="72%">
+      <stop offset="0%" stop-color="#E4754B" stop-opacity="0.36"/>
+      <stop offset="52%" stop-color="#AD4B22" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#0D0C0B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bounce" cx="26%" cy="86%" r="58%">
+      <stop offset="0%" stop-color="#F3EAE2" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="24" y1="28" x2="90" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="58%" stop-color="#F4ECE5"/>
+      <stop offset="100%" stop-color="#DCD1C7"/>
+    </linearGradient>
+    <linearGradient id="arm" x1="42" y1="46" x2="60" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E4D9CF"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="94" y1="26" x2="52" y2="68" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59870"/>
+      <stop offset="44%" stop-color="#D56036"/>
+      <stop offset="100%" stop-color="#9E3B1A"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="91" y1="27" x2="58" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF0E7" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="#FFF0E7" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <!-- Full-bleed opaque 1024x1024 square per Apple HIG (iOS/Android applies native mask) -->
+  <rect x="0" y="0" width="120" height="120" fill="url(#bg)"/>
+  <rect x="0" y="0" width="120" height="120" fill="url(#glow)"/>
+  <rect x="0" y="0" width="120" height="120" fill="url(#bounce)"/>
+  <circle cx="58" cy="62" r="32" fill="#FFFFFF" fill-opacity="0.032"/>
+  <circle cx="58" cy="62" r="32" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="2.2"/>
+  <path d="M 90.0 62.6 A 32 32 0 1 1 57.4 30.0" stroke="#000000" stroke-opacity="0.34" stroke-width="10.8" stroke-linecap="round" transform="translate(0 2)"/>
+  <path d="M 90.0 62.6 A 32 32 0 1 1 57.4 30.0" stroke="url(#ring)" stroke-width="10" stroke-linecap="round"/>
+  <path d="M 58 62 L 45.2 49.2" stroke="#000000" stroke-opacity="0.30" stroke-width="10.2" stroke-linecap="round" transform="translate(0 1.8)"/>
+  <path d="M 58 62 L 45.2 49.2" stroke="url(#arm)" stroke-width="9.2" stroke-linecap="round"/>
+  <path d="M 54.0 58.0 Q 71.8 40.4 89.6 25.8 C 92.2 23.6 95.6 26.8 93.4 29.6 Q 78.6 47.4 62.0 66.0 A 5.65 5.65 0 0 1 54.0 58.0 Z" fill="#000000" fill-opacity="0.40" transform="translate(0 2.6)"/>
+  <path d="M 54.0 58.0 Q 71.8 40.4 89.6 25.8 C 92.2 23.6 95.6 26.8 93.4 29.6 Q 78.6 47.4 62.0 66.0 A 5.65 5.65 0 0 1 54.0 58.0 Z" fill="url(#blade)"/>
+  <path d="M 57.2 57.4 Q 73.2 41.6 89.2 28.0" stroke="url(#sheen)" stroke-width="1.7" stroke-linecap="round"/>
+  <circle cx="58" cy="62" r="5.5" fill="#181614"/>
+  <circle cx="58" cy="62" r="3.6" fill="#FFF8F3"/>
+  <circle cx="58" cy="62" r="1.6" fill="#C45732"/>
+</svg>

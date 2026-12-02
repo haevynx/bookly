@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle,
+  Image as ImageIcon,
   MapPin,
   Plus,
   Scissors,
+  Trash,
   UserPlus,
   UsersThree,
 } from '@phosphor-icons/react';
@@ -32,6 +34,39 @@ export function StaffPage({
   const [displayName, setDisplayName] = useState('');
   const [title, setTitle] = useState('');
   const [branchId, setBranchId] = useState('');
+  const [portfolioStaffId, setPortfolioStaffId] = useState<string | null>(null);
+  const [photoUrl, setPhotoUrl] = useState('');
+  const [photoCaption, setPhotoCaption] = useState('');
+
+  const addPhotoMutation = useMutation({
+    mutationFn: () =>
+      adminApi.addStaffPortfolioImage(businessId, portfolioStaffId!, {
+        url: photoUrl.trim(),
+        caption: photoCaption.trim() || undefined,
+      }),
+    onSuccess: () => {
+      setPortfolioStaffId(null);
+      setPhotoUrl('');
+      setPhotoCaption('');
+      toast.success('Đã thêm ảnh tác phẩm vào hồ sơ chuyên viên');
+      void queryClient.invalidateQueries({
+        queryKey: ['admin-staff', businessId],
+      });
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const deletePhotoMutation = useMutation({
+    mutationFn: ({ staffId, imageId }: { staffId: string; imageId: string }) =>
+      adminApi.deleteStaffPortfolioImage(businessId, staffId, imageId),
+    onSuccess: () => {
+      toast.info('Đã xóa ảnh mẫu');
+      void queryClient.invalidateQueries({
+        queryKey: ['admin-staff', businessId],
+      });
+    },
+    onError: (err) => toast.error(err.message),
+  });
 
   const bizQuery = useQuery({
     queryKey: ['admin-business', businessId],
@@ -171,6 +206,59 @@ export function StaffPage({
                     ) : null}
                   </div>
                 )}
+
+                <div className="mt-3 border-t border-atelier-border pt-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-[10.5px] font-bold tracking-wider text-atelier-muted uppercase">
+                      Portfolio ({stf.portfolioImages?.length ?? 0})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPortfolioStaffId(stf.id);
+                        setPhotoUrl('');
+                        setPhotoCaption('');
+                      }}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-atelier-brand hover:underline"
+                    >
+                      <ImageIcon size={13} weight="duotone" />
+                      Thêm ảnh
+                    </button>
+                  </div>
+                  {(stf.portfolioImages ?? []).length > 0 ? (
+                    <div className="flex flex-wrap gap-2">
+                      {(stf.portfolioImages ?? []).map((img) => (
+                        <div
+                          key={img.id}
+                          className="group relative h-14 w-14 overflow-hidden rounded-lg border border-atelier-border"
+                        >
+                          <img
+                            src={img.url}
+                            alt={img.caption ?? stf.displayName}
+                            className="h-full w-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              deletePhotoMutation.mutate({
+                                staffId: stf.id,
+                                imageId: img.id,
+                              })
+                            }
+                            aria-label="Xóa ảnh"
+                            className="absolute inset-0 flex items-center justify-center bg-black/60 text-white opacity-0 transition group-hover:opacity-100"
+                          >
+                            <Trash size={14} weight="bold" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-xs text-atelier-muted">
+                      Chưa có ảnh mẫu tóc
+                    </span>
+                  )}
+                </div>
               </div>
             </Card>
           ))}
@@ -242,6 +330,52 @@ export function StaffPage({
             >
               <Plus size={15} weight="bold" />
               {createStaffMutation.isPending ? 'Đang thêm...' : 'Thêm nhân viên'}
+            </Button>
+          </div>
+        </div>
+      </DialogModal>
+
+      <DialogModal
+        open={Boolean(portfolioStaffId)}
+        onOpenChange={(open) => {
+          if (!open) setPortfolioStaffId(null);
+        }}
+        title="Thêm ảnh tác phẩm (Portfolio)"
+        description="Ảnh mẫu tóc sẽ hiển thị trực tiếp khi khách chọn chuyên viên trên ứng dụng Bookly."
+      >
+        <div className="space-y-3.5">
+          <div>
+            <label className="mb-1 block text-xs font-bold">
+              Đường dẫn ảnh (URL https://...)
+            </label>
+            <Input
+              placeholder="https://images.unsplash.com/..."
+              value={photoUrl}
+              onChange={(e) => setPhotoUrl(e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-bold">
+              Mô tả kiểu tóc (tùy chọn)
+            </label>
+            <Input
+              placeholder="VD: Mid Skin Fade & Textured Crop"
+              value={photoCaption}
+              onChange={(e) => setPhotoCaption(e.target.value)}
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              variant="secondary"
+              onClick={() => setPortfolioStaffId(null)}
+            >
+              Hủy
+            </Button>
+            <Button
+              disabled={!photoUrl.trim() || addPhotoMutation.isPending}
+              onClick={() => addPhotoMutation.mutate()}
+            >
+              {addPhotoMutation.isPending ? 'Đang lưu...' : 'Lưu ảnh'}
             </Button>
           </div>
         </div>

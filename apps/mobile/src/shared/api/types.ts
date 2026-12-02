@@ -3,6 +3,7 @@ import type {
   BusinessCategory,
   PaymentMethod,
   PaymentStatus,
+  StaffPortfolioImageItem,
 } from '@bookly/shared-types';
 
 export interface BranchSummary {
@@ -13,10 +14,15 @@ export interface BranchSummary {
   ward: string | null;
   district: string;
   city: string;
+  latitude?: number | string | null;
+  longitude?: number | string | null;
   timezone: string;
   currency: string;
   phone?: string | null;
   autoConfirmBookings?: boolean;
+  ratingAvg?: number;
+  reviewCount?: number;
+  distanceKm?: number | null;
   images?: Array<{
     id: string;
     url: string;
@@ -35,6 +41,9 @@ export interface PublicBusinessItem {
   coverUrl: string | null;
   phone: string | null;
   email?: string | null;
+  ratingAvg?: number;
+  reviewCount?: number;
+  nearestDistanceKm?: number | null;
   branches: BranchSummary[];
 }
 
@@ -62,6 +71,9 @@ export interface PublicStaffItem {
   title: string | null;
   bio: string | null;
   avatarUrl: string | null;
+  ratingAvg?: number;
+  reviewCount?: number;
+  portfolioImages?: StaffPortfolioImageItem[];
   estimatedTotalPriceAmount?: number;
   estimatedTotalDurationMinutes?: number;
 }
@@ -73,6 +85,8 @@ export interface PublicBranchDetail extends BranchSummary {
   maxAdvanceBookingDays: number;
   cancellationDeadlineMinutes: number;
   autoConfirmBookings: boolean;
+  ratingAvg?: number;
+  reviewCount?: number;
   business: {
     id: string;
     name: string;
@@ -137,7 +151,11 @@ export interface BookingDetailItem {
   occupiedEndAt: string;
   totalDurationMinutes: number;
   bufferAfterMinutes: number;
+  subtotalPriceAmount?: number;
+  discountAmount?: number;
   totalPriceAmount: number;
+  voucherCodeSnapshot?: string | null;
+  checkedInAt?: string | null;
   currency: string;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
@@ -160,6 +178,15 @@ export interface BookingDetailItem {
     reason: string | null;
     createdAt: string;
   }>;
+  review?: {
+    id: string;
+    branchRating: number;
+    staffRating: number;
+    comment: string | null;
+    ownerReply: string | null;
+    ownerRepliedAt: string | null;
+    createdAt: string;
+  } | null;
   createdAt: string;
   updatedAt: string;
 }

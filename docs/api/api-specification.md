@@ -395,3 +395,25 @@ Thay vì dùng một endpoint chung `PATCH /api/v1/bookings/:id` cho phép clien
 1. **Rõ ràng về quyền hạn (RBAC):** Customer chỉ có quyền gọi `/cancel` và `/reschedule`, không bao giờ chạm tới `/confirm` hay `/complete`.
 2. **DTO validation riêng biệt:** `/reject` bắt buộc có `reason`; `/complete` có thể nhận `paymentStatus`; `/reschedule` nhận `startAt` và `staffId?`.
 3. **Dễ đọc trên Swagger và Audit Log:** Nhìn vào log hoặc Swagger là hiểu ngay toàn bộ State Machine của hệ thống mà không phải đoán trạng thái nào hợp lệ.
+
+---
+
+## Phần mở rộng Thương mại (Waves 1–3 & Account Deletion)
+
+| Method & Path | Quyền | Mô tả |
+| :--- | :---: | :--- |
+| `DELETE /api/v1/users/me` | Authenticated | Xác minh mật khẩu hiện tại, soft-delete + ẩn danh PII, thu hồi toàn bộ Refresh Token (chặn nếu đang sở hữu `Business` hoạt động) |
+| `GET /api/v1/businesses?lat=&lng=&sortBy=nearest\|rating` | Public | Tính khoảng cách Haversine (`km`) và sắp xếp gần nhất / điểm sao cao nhất |
+| `POST /api/v1/bookings/:bookingId/review` | Customer | Gửi đánh giá xác thực (`COMPLETED` only, 1 lần/booking) & cập nhật đồng bộ `ratingAvg` |
+| `GET /api/v1/branches/:branchId/reviews` | Public | Trả `{ summary, reviews, pagination }` (hỗ trợ `?staffId=`) |
+| `GET /api/v1/businesses/:businessId/reviews` | Owner / Staff | Danh sách đánh giá toàn cửa hàng (hỗ trợ `?unansweredOnly=true`) |
+| `PATCH /api/v1/businesses/:businessId/reviews/:reviewId/reply` | Owner / Staff | Lưu phản hồi chính thức của cửa hàng |
+| `GET / POST / DELETE /api/v1/favorites(/:branchId)` | Customer | Quản lý chi nhánh yêu thích (idempotent) |
+| `GET /api/v1/branches/:branchId/vouchers` | Public | Danh sách voucher đang hoạt động của chi nhánh |
+| `POST /api/v1/vouchers/validate` | Public (Throttle) | Kiểm tra mã giảm giá & xem trước số tiền giảm |
+| `GET / POST /api/v1/businesses/:businessId/vouchers` | Owner / Staff | Xem & tạo voucher (`POST` & `PATCH .../status` chỉ Owner) |
+| `POST /api/v1/businesses/:businessId/bookings/check-in` | Owner / Staff | Check-in QR / mã `bookingCode` (`CONFIRMED → IN_PROGRESS`, ghi `checkedInAt`) |
+| `GET /api/v1/loyalty/my` | Customer | Xem thẻ tích điểm (5 tem/cửa hàng) và lịch sử giao dịch gần đây |
+| `POST /api/v1/loyalty/:businessId/redeem` | Customer | Trừ nguyên tử 5 tem để phát hành voucher cá nhân `LOYAL-XXXXXX` (`-50.000đ`) |
+| `POST / GET(my) / DELETE /api/v1/waitlist` | Customer | Đăng ký/xem/hủy danh sách chờ; tự động gửi `WAITLIST_SLOT_OPENED` khi có sự kiện `booking.cancelled` |
+| `POST / DELETE /api/v1/businesses/:businessId/staff/:staffId/portfolio` | Owner / Staff | Quản lý ảnh tác phẩm (Portfolio) hiển thị trên luồng chọn chuyên viên |

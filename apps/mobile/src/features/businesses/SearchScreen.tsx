@@ -1,24 +1,31 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
+  RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
+  Switch,
   View,
 } from 'react-native';
+import { Text, TextInput } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useQuery } from '@tanstack/react-query';
 import {
+  ArrowDown2,
   ArrowRight2,
   CloseCircle,
   Element3,
+  Flash,
   Location,
   MagicStar,
+  Map as MapIcon,
+  RowVertical,
   Scissor,
   SearchNormal1,
+  Setting4,
+  Star1,
 } from 'iconsax-react-nativejs';
 import { BusinessCategory } from '@bookly/shared-types';
 import type { RootStackParamList } from '../../navigation/types';
@@ -28,47 +35,62 @@ import {
   AnimatedPressable,
   FadeInView,
 } from '../../shared/components/AnimatedPrimitives';
+import { BranchMapView } from './BranchMapView';
 import { CoverImage } from '../../shared/components/CoverImage';
+import { LocationPickerSheet } from '../../shared/components/LocationPickerSheet';
 import {
+  BottomSheetModal,
+  Button,
   Card,
   CardSkeletonList,
   EmptyState,
   ErrorBanner,
   LargeTitleHeader,
 } from '../../shared/components/ui';
+import { useI18n } from '../../shared/i18n';
+import { useAppStore } from '../../shared/store/useAppStore';
 import {
-  colors,
+  type AppColorPalette,
+  useTheme,
+} from '../../shared/theme/ThemeProvider';
+import {
+  colors as staticColors,
+  HAIRLINE,
   radii,
   shadows,
   spacing,
   TAB_BAR_BOTTOM_INSET,
 } from '../../shared/theme/tokens';
 import { formatCategoryLabel } from '../../shared/utils/format';
+import { formatDistanceKm, resolveReferenceCoords } from '../../shared/utils/geo';
+import { formatAreaLabel } from '../../shared/utils/maps';
 import { resolveEditorialCover } from '../../shared/utils/media';
+
+type SortOption = 'default' | 'nearest' | 'rating' | 'branches' | 'name';
 
 const SEARCH_CATEGORIES: Array<{
   label: string;
   value: BusinessCategory | undefined;
-  renderIcon: (active: boolean) => React.JSX.Element;
+  renderIcon: (active: boolean, palette: AppColorPalette) => React.JSX.Element;
 }> = [
   {
     label: 'Tất cả',
     value: undefined,
-    renderIcon: (active) => (
+    renderIcon: (active, palette) => (
       <Element3
         size={14}
-        color={active ? colors.white : colors.textSecondary}
+        color={active ? palette.primaryForeground : palette.textSecondary}
         variant={active ? 'Bold' : 'Linear'}
       />
     ),
   },
   {
-    label: 'Barber',
+    label: 'Barber Shop',
     value: BusinessCategory.BARBER_SHOP,
-    renderIcon: (active) => (
+    renderIcon: (active, palette) => (
       <Scissor
         size={14}
-        color={active ? colors.white : colors.textSecondary}
+        color={active ? palette.primaryForeground : palette.textSecondary}
         variant={active ? 'Bold' : 'Linear'}
       />
     ),
@@ -76,10 +98,10 @@ const SEARCH_CATEGORIES: Array<{
   {
     label: 'Hair Salon',
     value: BusinessCategory.HAIR_SALON,
-    renderIcon: (active) => (
+    renderIcon: (active, palette) => (
       <MagicStar
         size={14}
-        color={active ? colors.white : colors.textSecondary}
+        color={active ? palette.primaryForeground : palette.textSecondary}
         variant={active ? 'Bold' : 'Linear'}
       />
     ),
@@ -89,23 +111,113 @@ const SEARCH_CATEGORIES: Array<{
 export function SearchScreen(): React.JSX.Element {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { colors } = useTheme();
+  const { language, t } = useI18n();
+  const selectedCity = useAppStore((s) => s.selectedCity);
+
+  const sortOptions: Array<{ key: SortOption; label: string }> = [
+    { key: 'default', label: t.search.sortDefault },
+    { key: 'nearest', label: language === 'vi' ? 'Gần tôi nhất' : 'Nearest' },
+    {
+      key: 'rating',
+      label: language === 'vi' ? 'Đánh giá cao nhất' : 'Top rated',
+    },
+    { key: 'branches', label: t.search.sortBranches },
+    { key: 'name', label: t.search.sortName },
+  ];
+  const selectedDistrict = useAppStore((s) => s.selectedDistrict);
+  const gpsLocation = useAppStore((s) => s.gpsLocation);
+  const setSelectedLocation = useAppStore((s) => s.setSelectedLocation);
+  const pendingSearchPreset = useAppStore((s) => s.pendingSearchPreset);
+  const setPendingSearchPreset = useAppStore((s) => s.setPendingSearchPreset);
+
   const [keyword, setKeyword] = useState('');
-  const [district, setDistrict] = useState('');
   const [category, setCategory] = useState<BusinessCategory | undefined>(
     undefined,
   );
+  const [instantConfirmOnly, setInstantConfirmOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<SortOption>('default');
+  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+  const [showLocationPicker, setShowLocationPicker] = useState(false);
+  const [showFilterSheet, setShowFilterSheet] = useState(false);
+  const [manualRefreshing, setManualRefreshing] = useState(false);
+
+  // Consume quick discovery presets triggered from HomeScreen
+  useEffect(() => {
+    if (!pendingSearchPreset) return;
+    if (pendingSearchPreset.keyword !== undefined) {
+      setKeyword(pendingSearchPreset.keyword);
+    }
+    if (pendingSearchPreset.instantConfirmOnly !== undefined) {
+      setInstantConfirmOnly(pendingSearchPreset.instantConfirmOnly);
+    }
+    setPendingSearchPreset(null);
+  }, [pendingSearchPreset, setPendingSearchPreset]);
+
+  const refCoords = gpsLocation
+    ? { lat: gpsLocation.lat, lng: gpsLocation.lng }
+    : resolveReferenceCoords(selectedCity, selectedDistrict);
+  const apiSortBy =
+    sortBy === 'nearest'
+      ? 'nearest'
+      : sortBy === 'rating'
+        ? 'rating'
+        : undefined;
 
   const searchQuery = useQuery({
-    queryKey: ['businesses', 'search', { keyword, district, category }],
+    queryKey: [
+      'businesses',
+      'search',
+      {
+        keyword,
+        city: selectedCity,
+        district: selectedDistrict,
+        category,
+        lat: refCoords.lat,
+        lng: refCoords.lng,
+        apiSortBy,
+      },
+    ],
     queryFn: () =>
       businessesApi.listBusinesses({
         search: keyword || undefined,
-        district: district || undefined,
+        city: selectedCity ?? undefined,
+        district: selectedDistrict ?? undefined,
         category,
+        lat: refCoords.lat,
+        lng: refCoords.lng,
+        sortBy: apiSortBy,
         page: 1,
-        limit: 20,
+        limit: 30,
       }),
   });
+
+  const filteredBusinesses = useMemo(() => {
+    const raw = searchQuery.data?.data ?? [];
+    const list = instantConfirmOnly
+      ? raw.filter((item) => item.branches.some((b) => b.autoConfirmBookings))
+      : [...raw];
+
+    if (sortBy === 'branches') {
+      list.sort((a, b) => b.branches.length - a.branches.length);
+    } else if (sortBy === 'name') {
+      list.sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+    }
+    return list;
+  }, [instantConfirmOnly, searchQuery.data?.data, sortBy]);
+
+  const activeFilterCount =
+    (category ? 1 : 0) +
+    (instantConfirmOnly ? 1 : 0) +
+    (sortBy !== 'default' ? 1 : 0) +
+    (selectedDistrict ? 1 : 0);
+
+  const resetAllFilters = () => {
+    setCategory(undefined);
+    setInstantConfirmOnly(false);
+    setSortBy('default');
+    setSelectedLocation(null, null);
+  };
 
   const renderItem = ({
     item,
@@ -119,6 +231,7 @@ export function SearchScreen(): React.JSX.Element {
       category: item.category,
       coverImageUrl: item.coverUrl,
     });
+    const hasInstantConfirm = item.branches.some((b) => b.autoConfirmBookings);
 
     return (
       <FadeInView delay={Math.min(index * 35, 140)}>
@@ -137,7 +250,7 @@ export function SearchScreen(): React.JSX.Element {
               <View style={styles.thumbWrap}>
                 <CoverImage
                   uri={coverUri}
-                  height={72}
+                  height={76}
                   borderRadius={14}
                   scrimOpacity={0.18}
                 />
@@ -145,10 +258,38 @@ export function SearchScreen(): React.JSX.Element {
 
               <View style={styles.cardContent}>
                 <View style={styles.cardTop}>
-                  <Text style={styles.categoryMeta}>
-                    {formatCategoryLabel(item.category)} · {item.branches.length}{' '}
-                    cơ sở
-                  </Text>
+                  <View style={styles.metaLine}>
+                    <Text style={styles.categoryMeta}>
+                      {formatCategoryLabel(item.category)} ·{' '}
+                      {item.branches.length} cơ sở
+                    </Text>
+                    {(item.reviewCount ?? 0) > 0 ? (
+                      <View style={styles.ratingBadge}>
+                        <Star1 size={11} color="#F59E0B" variant="Bold" />
+                        <Text
+                          style={[
+                            styles.ratingBadgeText,
+                            { color: colors.textPrimary },
+                          ]}
+                        >
+                          {(item.ratingAvg ?? 0).toFixed(1)}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {formatDistanceKm(item.nearestDistanceKm) ? (
+                      <Text
+                        style={[
+                          styles.distanceMeta,
+                          { color: colors.brand },
+                        ]}
+                      >
+                        {formatDistanceKm(item.nearestDistanceKm)}
+                      </Text>
+                    ) : null}
+                    {hasInstantConfirm ? (
+                      <Flash size={12} color={colors.brand} variant="Bold" />
+                    ) : null}
+                  </View>
                   <ArrowRight2
                     size={16}
                     color={colors.textMuted}
@@ -156,7 +297,7 @@ export function SearchScreen(): React.JSX.Element {
                   />
                 </View>
 
-                <Text style={styles.name} numberOfLines={1}>
+                <Text style={[styles.name, { color: colors.textPrimary }]} numberOfLines={1}>
                   {item.name}
                 </Text>
 
@@ -167,7 +308,7 @@ export function SearchScreen(): React.JSX.Element {
                       color={colors.textMuted}
                       variant="Linear"
                     />
-                    <Text style={styles.address} numberOfLines={1}>
+                    <Text style={[styles.address, { color: colors.textSecondary }]} numberOfLines={1}>
                       {b.name} · {b.district}, {b.city}
                     </Text>
                   </View>
@@ -181,55 +322,117 @@ export function SearchScreen(): React.JSX.Element {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+      edges={['top']}
+    >
       <LargeTitleHeader
-        title="Tìm kiếm"
-        subtitle="Barber Shop & Hair Salon theo tên hoặc khu vực"
+        title={t.search.title}
+        subtitle={t.search.subtitle}
+        rightSlot={
+          <AnimatedPressable
+            onPress={() =>
+              setViewMode((prev) => (prev === 'list' ? 'map' : 'list'))
+            }
+            style={[
+              styles.mapToggleBtn,
+              {
+                backgroundColor:
+                  viewMode === 'map' ? colors.brand : colors.surface,
+              },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={
+              viewMode === 'map' ? 'Chuyển sang danh sách' : 'Xem trên bản đồ'
+            }
+          >
+            {viewMode === 'map' ? (
+              <RowVertical size={16} color={colors.white} variant="Bold" />
+            ) : (
+              <MapIcon size={16} color={colors.textPrimary} variant="Bold" />
+            )}
+            <Text
+              style={[
+                styles.mapToggleText,
+                {
+                  color:
+                    viewMode === 'map' ? colors.white : colors.textPrimary,
+                },
+              ]}
+            >
+              {viewMode === 'map'
+                ? language === 'vi'
+                  ? 'Danh sách'
+                  : 'List'
+                : language === 'vi'
+                  ? 'Bản đồ'
+                  : 'Map'}
+            </Text>
+          </AnimatedPressable>
+        }
       />
 
       <View style={styles.searchControls}>
-        <View style={styles.searchField}>
-          <SearchNormal1 size={18} color={colors.textMuted} variant="Linear" />
-          <TextInput
-            style={styles.input}
-            value={keyword}
-            onChangeText={setKeyword}
-            placeholder="Tên tiệm, dịch vụ, đường..."
-            placeholderTextColor={colors.textMuted}
-            returnKeyType="search"
-          />
-          {keyword ? (
-            <AnimatedPressable
-              onPress={() => setKeyword('')}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Xóa từ khóa"
-            >
-              <CloseCircle size={18} color={colors.textMuted} variant="Bold" />
-            </AnimatedPressable>
-          ) : null}
-        </View>
+        <View style={styles.searchBarRow}>
+          <View style={[styles.searchField, { backgroundColor: colors.surface }]}>
+            <SearchNormal1
+              size={18}
+              color={colors.textMuted}
+              variant="Linear"
+            />
+            <TextInput
+              style={[styles.input, { color: colors.textPrimary }]}
+              value={keyword}
+              onChangeText={setKeyword}
+              placeholder={t.search.placeholder}
+              placeholderTextColor={colors.textMuted}
+              returnKeyType="search"
+            />
+            {keyword ? (
+              <AnimatedPressable
+                onPress={() => setKeyword('')}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={t.common.close}
+              >
+                <CloseCircle
+                  size={18}
+                  color={colors.textMuted}
+                  variant="Bold"
+                />
+              </AnimatedPressable>
+            ) : null}
+          </View>
 
-        <View style={styles.searchField}>
-          <Location size={18} color={colors.textMuted} variant="Linear" />
-          <TextInput
-            style={styles.input}
-            value={district}
-            onChangeText={setDistrict}
-            placeholder="Khu vực (Quận 1, Quận 7, Bình Thạnh...)"
-            placeholderTextColor={colors.textMuted}
-            returnKeyType="search"
-          />
-          {district ? (
-            <AnimatedPressable
-              onPress={() => setDistrict('')}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Xóa khu vực"
-            >
-              <CloseCircle size={18} color={colors.textMuted} variant="Bold" />
-            </AnimatedPressable>
-          ) : null}
+          <AnimatedPressable
+            style={[
+              styles.filterBtn,
+              {
+                backgroundColor:
+                  activeFilterCount > 0 ? colors.primary : colors.surface,
+              },
+            ]}
+            onPress={() => setShowFilterSheet(true)}
+            accessibilityRole="button"
+            accessibilityLabel={t.search.filterTitle}
+          >
+            <Setting4
+              size={20}
+              color={
+                activeFilterCount > 0
+                  ? colors.primaryForeground
+                  : colors.textPrimary
+              }
+              variant="Linear"
+            />
+            {activeFilterCount > 0 ? (
+              <View
+                style={[styles.filterBadge, { backgroundColor: colors.brand }]}
+              >
+                <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
+              </View>
+            ) : null}
+          </AnimatedPressable>
         </View>
 
         <ScrollView
@@ -237,28 +440,125 @@ export function SearchScreen(): React.JSX.Element {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chips}
         >
+          <AnimatedPressable
+            style={[
+              styles.chip,
+              {
+                backgroundColor:
+                  gpsLocation || selectedCity || selectedDistrict
+                    ? colors.brandSurface
+                    : colors.surface,
+              },
+            ]}
+            onPress={() => setShowLocationPicker(true)}
+            accessibilityRole="button"
+          >
+            <Location
+              size={14}
+              color={
+                gpsLocation || selectedCity || selectedDistrict
+                  ? colors.brand
+                  : colors.textSecondary
+              }
+              variant="Bold"
+            />
+            <Text
+              style={[
+                styles.chipText,
+                {
+                  color:
+                    gpsLocation || selectedCity || selectedDistrict
+                      ? colors.brand
+                      : colors.textSecondary,
+                },
+              ]}
+            >
+              {gpsLocation
+                ? gpsLocation.label
+                : formatAreaLabel(selectedCity, selectedDistrict)}
+            </Text>
+            <ArrowDown2
+              size={13}
+              color={
+                selectedCity || selectedDistrict
+                  ? colors.brand
+                  : colors.textMuted
+              }
+              variant="Linear"
+            />
+          </AnimatedPressable>
+
           {SEARCH_CATEGORIES.map((item) => {
             const active = category === item.value;
             return (
               <AnimatedPressable
                 key={item.label}
-                style={[styles.chip, active && styles.chipActive]}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: active ? colors.primary : colors.surface,
+                  },
+                ]}
                 onPress={() => setCategory(item.value)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
               >
-                {item.renderIcon(active)}
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {item.label}
+                {item.renderIcon(active, colors)}
+                <Text
+                  style={[
+                    styles.chipText,
+                    {
+                      color: active
+                        ? colors.primaryForeground
+                        : colors.textSecondary,
+                    },
+                  ]}
+                >
+                  {item.value === undefined ? t.common.all : item.label}
                 </Text>
               </AnimatedPressable>
             );
           })}
+
+          <AnimatedPressable
+            style={[
+              styles.chip,
+              {
+                backgroundColor: instantConfirmOnly
+                  ? colors.primary
+                  : colors.surface,
+              },
+            ]}
+            onPress={() => setInstantConfirmOnly((prev) => !prev)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: instantConfirmOnly }}
+          >
+            <Flash
+              size={14}
+              color={
+                instantConfirmOnly ? colors.primaryForeground : colors.brand
+              }
+              variant="Bold"
+            />
+            <Text
+              style={[
+                styles.chipText,
+                {
+                  color: instantConfirmOnly
+                    ? colors.primaryForeground
+                    : colors.textSecondary,
+                },
+              ]}
+            >
+              {t.home.instantConfirm}
+            </Text>
+          </AnimatedPressable>
         </ScrollView>
       </View>
 
-      {searchQuery.isLoading ? (
-        <CardSkeletonList count={3} />
+      {searchQuery.isPending ||
+      (searchQuery.isFetching && !manualRefreshing) ? (
+        <CardSkeletonList count={4} />
       ) : searchQuery.isError ? (
         <View style={styles.padded}>
           <ErrorBanner
@@ -268,14 +568,36 @@ export function SearchScreen(): React.JSX.Element {
             }}
           />
         </View>
+      ) : viewMode === 'map' ? (
+        <BranchMapView
+          businesses={filteredBusinesses}
+          userCoords={refCoords}
+          onSelectBranch={(branchId, branchName) =>
+            navigation.navigate('BranchDetail', { branchId, branchName })
+          }
+        />
       ) : (
         <FlatList
-          data={searchQuery.data?.data ?? []}
+          data={filteredBusinesses}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          refreshControl={
+            <RefreshControl
+              tintColor={colors.brand}
+              colors={[colors.brand]}
+              progressBackgroundColor={colors.surface}
+              refreshing={manualRefreshing}
+              onRefresh={() => {
+                setManualRefreshing(true);
+                void searchQuery.refetch().finally(() => {
+                  setManualRefreshing(false);
+                });
+              }}
+            />
+          }
           ListEmptyComponent={
             <EmptyState
               icon={
@@ -285,53 +607,241 @@ export function SearchScreen(): React.JSX.Element {
                   variant="Bulk"
                 />
               }
-              title="Không tìm thấy cửa hàng phù hợp"
-              description="Thử từ khóa khác hoặc xóa bộ lọc khu vực."
+              title={t.search.emptyTitle}
+              description={t.search.emptyDesc}
+              actionLabel={
+                activeFilterCount > 0 || selectedCity
+                  ? t.search.resetFilters
+                  : undefined
+              }
+              onAction={
+                activeFilterCount > 0 || selectedCity
+                  ? resetAllFilters
+                  : undefined
+              }
             />
           }
         />
       )}
+
+      <LocationPickerSheet
+        visible={showLocationPicker}
+        selectedCity={selectedCity}
+        selectedDistrict={selectedDistrict}
+        onSelect={setSelectedLocation}
+        onClose={() => setShowLocationPicker(false)}
+      />
+
+      <BottomSheetModal
+        visible={showFilterSheet}
+        title={t.search.filterTitle}
+        onClose={() => setShowFilterSheet(false)}
+      >
+        <View style={styles.sheetSection}>
+          <Text style={[styles.sheetLabel, { color: colors.textSecondary }]}>
+            {t.search.categoryLabel}
+          </Text>
+          <View style={styles.sheetPillRow}>
+            {SEARCH_CATEGORIES.map((item) => {
+              const active = category === item.value;
+              return (
+                <AnimatedPressable
+                  key={item.label}
+                  style={[
+                    styles.sheetPill,
+                    {
+                      backgroundColor: active
+                        ? colors.primary
+                        : colors.surfaceMuted,
+                    },
+                  ]}
+                  onPress={() => setCategory(item.value)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text
+                    style={[
+                      styles.sheetPillText,
+                      {
+                        color: active
+                          ? colors.primaryForeground
+                          : colors.textSecondary,
+                      },
+                    ]}
+                  >
+                    {item.value === undefined ? t.common.all : item.label}
+                  </Text>
+                </AnimatedPressable>
+              );
+            })}
+          </View>
+        </View>
+
+        <View style={styles.sheetSection}>
+          <Text style={[styles.sheetLabel, { color: colors.textSecondary }]}>
+            {t.search.sortLabel}
+          </Text>
+          <View style={styles.sheetPillRow}>
+            {sortOptions.map((opt) => {
+              const active = sortBy === opt.key;
+              return (
+                <AnimatedPressable
+                  key={opt.key}
+                  style={[
+                    styles.sheetPill,
+                    {
+                      backgroundColor: active
+                        ? colors.primary
+                        : colors.surfaceMuted,
+                    },
+                  ]}
+                  onPress={() => setSortBy(opt.key)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text
+                    style={[
+                      styles.sheetPillText,
+                      {
+                        color: active
+                          ? colors.primaryForeground
+                          : colors.textSecondary,
+                      },
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </AnimatedPressable>
+              );
+            })}
+          </View>
+        </View>
+
+        <View
+          style={[
+            styles.sheetSwitchRow,
+            { borderColor: colors.separator },
+          ]}
+        >
+          <View style={styles.sheetSwitchCol}>
+            <Text
+              style={[styles.sheetSwitchTitle, { color: colors.textPrimary }]}
+            >
+              {t.search.instantSwitchTitle}
+            </Text>
+            <Text
+              style={[styles.sheetSwitchSub, { color: colors.textMuted }]}
+            >
+              {t.search.instantSwitchSub}
+            </Text>
+          </View>
+          <Switch
+            value={instantConfirmOnly}
+            onValueChange={setInstantConfirmOnly}
+            trackColor={{ false: colors.surfaceMuted, true: colors.brand }}
+            thumbColor={colors.white}
+          />
+        </View>
+
+        <View style={styles.sheetFooter}>
+          <Button
+            variant="secondary"
+            label={t.common.reset}
+            style={styles.sheetResetBtn}
+            onPress={() => {
+              resetAllFilters();
+              setShowFilterSheet(false);
+            }}
+          />
+          <Button
+            variant="brand"
+            label={t.search.viewResults(filteredBusinesses.length)}
+            style={styles.sheetApplyBtn}
+            onPress={() => setShowFilterSheet(false)}
+          />
+        </View>
+      </BottomSheetModal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
+  safeArea: { flex: 1 },
+  mapToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radii.full,
+    ...shadows.soft,
+  },
+  mapToggleText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
   searchControls: {
     paddingHorizontal: spacing.md,
     paddingBottom: 12,
     gap: 10,
   },
+  searchBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
   searchField: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     borderRadius: radii.full,
     paddingHorizontal: 16,
-    backgroundColor: colors.surface,
-    minHeight: 46,
+    minHeight: 48,
     ...shadows.soft,
   },
   input: {
     flex: 1,
     paddingVertical: 10,
     fontSize: 15,
-    color: colors.textPrimary,
   },
-  chips: { flexDirection: 'row', gap: 8, paddingTop: 2 },
+  filterBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: radii.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    ...shadows.soft,
+  },
+  filterBadge: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    minWidth: 17,
+    height: 17,
+    borderRadius: radii.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  filterBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: staticColors.white,
+    fontVariant: ['tabular-nums'],
+  },
+  chips: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 14,
+    paddingHorizontal: 13,
     paddingVertical: 8,
     borderRadius: radii.full,
-    backgroundColor: colors.surface,
     ...shadows.soft,
   },
-  chipActive: { backgroundColor: colors.primary },
-  chipText: { fontSize: 13.5, fontWeight: '600', color: colors.textSecondary },
-  chipTextActive: { color: colors.white },
+  chipText: { fontSize: 13, fontWeight: '600' },
   padded: { padding: spacing.md },
   listContent: {
     paddingHorizontal: spacing.md,
@@ -341,19 +851,85 @@ const styles = StyleSheet.create({
   },
   card: { padding: 14 },
   cardRow: { flexDirection: 'row', gap: 14, alignItems: 'center' },
-  thumbWrap: { width: 72, height: 72 },
+  thumbWrap: { width: 76, height: 76 },
   cardContent: { flex: 1, gap: 4 },
   cardTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  metaLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
   categoryMeta: {
     fontSize: 12,
     fontWeight: '600',
-    color: colors.brand,
+    color: staticColors.brand,
   },
-  name: { fontSize: 16.5, fontWeight: '700', color: colors.textPrimary },
+  ratingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  ratingBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  distanceMeta: {
+    fontSize: 12,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  name: { fontSize: 16.5, fontWeight: '700' },
   addressRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  address: { flex: 1, fontSize: 13, color: colors.textSecondary },
+  address: { flex: 1, fontSize: 13 },
+  sheetSection: { gap: 10 },
+  sheetLabel: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  sheetPillRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  sheetPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: radii.full,
+  },
+  sheetPillText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  sheetSwitchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 12,
+    borderTopWidth: HAIRLINE,
+    borderBottomWidth: HAIRLINE,
+  },
+  sheetSwitchCol: { flex: 1, gap: 2 },
+  sheetSwitchTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  sheetSwitchSub: {
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  sheetFooter: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  sheetResetBtn: { flex: 1 },
+  sheetApplyBtn: { flex: 2 },
 });

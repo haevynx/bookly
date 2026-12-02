@@ -61,6 +61,26 @@ enum NotificationType {
   BOOKING_CANCELLED
   BOOKING_RESCHEDULED
   BOOKING_REMINDER
+  WAITLIST_SLOT_OPENED
+}
+
+enum VoucherDiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+enum WaitlistStatus {
+  ACTIVE
+  NOTIFIED
+  BOOKED
+  EXPIRED
+  CANCELLED
+}
+
+enum DevicePlatform {
+  IOS
+  ANDROID
+  WEB
 }
 
 // ============================================================================
@@ -89,6 +109,13 @@ model User {
   cancelledBookings      Booking[]              @relation("CancelledBookings")
   bookingStatusHistories BookingStatusHistory[] @relation("StatusChangedBy")
   notifications          Notification[]
+  reviews                Review[]
+  favoriteBranches       FavoriteBranch[]
+  loyaltyAccounts        LoyaltyAccount[]
+  waitlistEntries        WaitlistEntry[]
+  passwordResetTokens    PasswordResetToken[]
+  deviceTokens           DeviceToken[]
+  clientErrorLogs        ClientErrorLog[]
 
   @@index([email])
   @@map("users")
@@ -130,6 +157,8 @@ model Business {
   phone       String?          @db.VarChar(20)
   email       String?          @db.VarChar(255)
   status      BusinessStatus   @default(ACTIVE)
+  ratingAvg   Decimal          @default(0) @map("rating_avg") @db.Decimal(3, 2)
+  reviewCount Int              @default(0) @map("review_count")
   createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt   DateTime?        @map("deleted_at") @db.Timestamptz(6)
@@ -141,6 +170,10 @@ model Business {
   services          Service[]
   staff             Staff[]
   bookings          Booking[]
+  reviews           Review[]
+  vouchers          Voucher[]
+  loyaltyAccounts   LoyaltyAccount[]
+  waitlistEntries   WaitlistEntry[]
 
   @@index([ownerId])
   @@index([status, category])
@@ -187,6 +220,8 @@ model Branch {
   maxAdvanceBookingDays       Int       @default(30) @map("max_advance_booking_days") @db.SmallInt
   cancellationDeadlineMinutes Int       @default(120) @map("cancellation_deadline_minutes")
   autoConfirmBookings         Boolean   @default(true) @map("auto_confirm_bookings")
+  ratingAvg                   Decimal   @default(0) @map("rating_avg") @db.Decimal(3, 2)
+  reviewCount                 Int       @default(0) @map("review_count")
   isActive                    Boolean   @default(true) @map("is_active")
   createdAt                   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -200,6 +235,10 @@ model Branch {
   closures       BranchClosure[]
   staff          Staff[]
   bookings       Booking[]
+  reviews        Review[]
+  favoritedBy    FavoriteBranch[]
+  vouchers       Voucher[]
+  waitlistEntries WaitlistEntry[]
 
   @@index([businessId])
   @@index([city, district, isActive])
@@ -299,6 +338,8 @@ model Staff {
   phone       String?   @db.VarChar(20)
   isBookable  Boolean   @default(true) @map("is_bookable")
   isActive    Boolean   @default(true) @map("is_active")
+  ratingAvg   Decimal   @default(0) @map("rating_avg") @db.Decimal(3, 2)
+  reviewCount Int       @default(0) @map("review_count")
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
@@ -310,6 +351,9 @@ model Staff {
   schedules     StaffSchedule[]
   timeOffs      StaffTimeOff[]
   bookings      Booking[]
+  reviews       Review[]
+  portfolioImages StaffPortfolioImage[]
+  waitlistEntries WaitlistEntry[]
 
   @@index([branchId, isActive, isBookable])
   @@index([businessId])
@@ -412,7 +456,13 @@ model Booking {
   occupiedEndAt        DateTime      @map("occupied_end_at") @db.Timestamptz(6)
   totalDurationMinutes Int           @map("total_duration_minutes") @db.SmallInt
   bufferAfterMinutes   Int           @default(0) @map("buffer_after_minutes") @db.SmallInt
+  subtotalPriceAmount  Int           @default(0) @map("subtotal_price_amount")
+  discountAmount       Int           @default(0) @map("discount_amount")
   totalPriceAmount     Int           @map("total_price_amount")
+  voucherId            String?       @map("voucher_id") @db.Uuid
+  voucherCodeSnapshot  String?       @map("voucher_code_snapshot") @db.VarChar(40)
+  checkedInAt          DateTime?     @map("checked_in_at") @db.Timestamptz(6)
+  reminderSentAt       DateTime?     @map("reminder_sent_at") @db.Timestamptz(6)
   currency             String        @default("VND") @db.VarChar(3)
   paymentMethod        PaymentMethod @default(PAY_AT_STORE) @map("payment_method")
   paymentStatus        PaymentStatus @default(UNPAID) @map("payment_status")
@@ -431,8 +481,11 @@ model Booking {
   customer        User                   @relation("CustomerBookings", fields: [customerId], references: [id], onDelete: Restrict)
   staff           Staff                  @relation(fields: [staffId], references: [id], onDelete: Restrict)
   cancelledByUser User?                  @relation("CancelledBookings", fields: [cancelledBy], references: [id], onDelete: SetNull)
+  voucher         Voucher?               @relation(fields: [voucherId], references: [id], onDelete: SetNull)
   items           BookingItem[]
   statusHistories BookingStatusHistory[]
+  review          Review?
+  loyaltyTxs      LoyaltyTransaction[]
 
   @@index([branchId, startAt, status])
   @@index([staffId, startAt, status])
@@ -493,4 +546,214 @@ model Notification {
 
   @@index([userId, readAt, createdAt(sort: Desc)])
   @@map("notifications")
+}
+
+// ============================================================================
+// Group G: Trust & Discovery — Verified Reviews & Favorites (Wave 1)
+// ============================================================================
+
+model Review {
+  id             String    @id @default(uuid()) @db.Uuid
+  bookingId      String    @unique @map("booking_id") @db.Uuid
+  businessId     String    @map("business_id") @db.Uuid
+  branchId       String    @map("branch_id") @db.Uuid
+  staffId        String    @map("staff_id") @db.Uuid
+  customerId     String    @map("customer_id") @db.Uuid
+  branchRating   Int       @map("branch_rating") @db.SmallInt
+  staffRating    Int       @map("staff_rating") @db.SmallInt
+  comment        String?   @db.Text
+  ownerReply     String?   @map("owner_reply") @db.Text
+  ownerRepliedAt DateTime? @map("owner_replied_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  booking  Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  branch   Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  staff    Staff    @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  customer User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([branchId, createdAt(sort: Desc)])
+  @@index([businessId, createdAt(sort: Desc)])
+  @@index([staffId, createdAt(sort: Desc)])
+  @@index([customerId])
+  @@map("reviews")
+}
+
+model FavoriteBranch {
+  userId    String   @map("user_id") @db.Uuid
+  branchId  String   @map("branch_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([userId, branchId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("favorite_branches")
+}
+
+// ============================================================================
+// Group H: Growth & Retention — Vouchers & Loyalty Stamps (Wave 2)
+// ============================================================================
+
+model Voucher {
+  id                String              @id @default(uuid()) @db.Uuid
+  businessId        String              @map("business_id") @db.Uuid
+  branchId          String?             @map("branch_id") @db.Uuid
+  code              String              @db.VarChar(40)
+  title             String              @db.VarChar(150)
+  description       String?             @db.Text
+  discountType      VoucherDiscountType @map("discount_type")
+  discountValue     Int                 @map("discount_value")
+  maxDiscountAmount Int?                @map("max_discount_amount")
+  minOrderAmount    Int                 @default(0) @map("min_order_amount")
+  usageLimit        Int?                @map("usage_limit")
+  usedCount         Int                 @default(0) @map("used_count")
+  startsAt          DateTime            @map("starts_at") @db.Timestamptz(6)
+  expiresAt         DateTime            @map("expires_at") @db.Timestamptz(6)
+  isActive          Boolean             @default(true) @map("is_active")
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  branch   Branch?   @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  bookings Booking[]
+
+  @@unique([businessId, code])
+  @@index([businessId, isActive, expiresAt])
+  @@map("vouchers")
+}
+
+model LoyaltyAccount {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  businessId     String   @map("business_id") @db.Uuid
+  stampsCount    Int      @default(0) @map("stamps_count")
+  lifetimeStamps Int      @default(0) @map("lifetime_stamps")
+  pointsBalance  Int      @default(0) @map("points_balance")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business     Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  transactions LoyaltyTransaction[]
+
+  @@unique([userId, businessId])
+  @@index([userId])
+  @@map("loyalty_accounts")
+}
+
+model LoyaltyTransaction {
+  id          String   @id @default(uuid()) @db.Uuid
+  accountId   String   @map("account_id") @db.Uuid
+  bookingId   String?  @map("booking_id") @db.Uuid
+  stampsDelta Int      @default(0) @map("stamps_delta")
+  pointsDelta Int      @default(0) @map("points_delta")
+  reason      String   @db.VarChar(200)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  account LoyaltyAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  booking Booking?       @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
+  @@index([accountId, createdAt(sort: Desc)])
+  @@map("loyalty_transactions")
+}
+
+// ============================================================================
+// Group I: Operations & Craft — Waitlist & Stylist Portfolio (Wave 3)
+// ============================================================================
+
+model WaitlistEntry {
+  id                 String         @id @default(uuid()) @db.Uuid
+  businessId         String         @map("business_id") @db.Uuid
+  branchId           String         @map("branch_id") @db.Uuid
+  customerId         String         @map("customer_id") @db.Uuid
+  staffId            String?        @map("staff_id") @db.Uuid
+  preferredDate      String         @map("preferred_date") @db.VarChar(10)
+  preferredStartTime String?        @map("preferred_start_time") @db.VarChar(5)
+  serviceIds         Json           @map("service_ids")
+  status             WaitlistStatus @default(ACTIVE)
+  notifiedAt         DateTime?      @map("notified_at") @db.Timestamptz(6)
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  branch   Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  customer User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  staff    Staff?   @relation(fields: [staffId], references: [id], onDelete: SetNull)
+
+  @@index([branchId, preferredDate, status])
+  @@index([customerId, createdAt(sort: Desc)])
+  @@map("waitlist_entries")
+}
+
+model StaffPortfolioImage {
+  id        String   @id @default(uuid()) @db.Uuid
+  staffId   String   @map("staff_id") @db.Uuid
+  url       String   @db.Text
+  caption   String?  @db.VarChar(200)
+  sortOrder Int      @default(0) @map("sort_order") @db.SmallInt
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  staff Staff @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@index([staffId, sortOrder])
+  @@map("staff_portfolio_images")
+}
+
+// ============================================================================
+// Group J: Mobile Production — Password Reset OTP, Push Device Tokens & Telemetry
+// ============================================================================
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @map("code_hash") @db.VarChar(64)
+  attempts  Int       @default(0) @db.SmallInt
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model DeviceToken {
+  id         String         @id @default(uuid()) @db.Uuid
+  userId     String         @map("user_id") @db.Uuid
+  platform   DevicePlatform
+  token      String         @unique @db.VarChar(512)
+  deviceName String?        @map("device_name") @db.VarChar(120)
+  appVersion String?        @map("app_version") @db.VarChar(40)
+  isActive   Boolean        @default(true) @map("is_active")
+  lastSeenAt DateTime       @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@map("device_tokens")
+}
+
+model ClientErrorLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  platform   String   @db.VarChar(20)
+  appVersion String?  @map("app_version") @db.VarChar(40)
+  screen     String?  @map("screen") @db.VarChar(120)
+  message    String   @db.Text
+  stack      String?  @db.Text
+  context    Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([platform, createdAt(sort: Desc)])
+  @@map("client_error_logs")
 }

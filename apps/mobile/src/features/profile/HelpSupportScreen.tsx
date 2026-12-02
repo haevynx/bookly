@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ArrowRight2, Call, Sms } from 'iconsax-react-nativejs';
@@ -14,7 +15,11 @@ import {
   SectionLabel,
   SettingsRow,
 } from '../../shared/components/ui';
-import { colors, HAIRLINE, spacing } from '../../shared/theme/tokens';
+import {
+  type AppColorPalette,
+  useTheme,
+} from '../../shared/theme/ThemeProvider';
+import { HAIRLINE, spacing } from '../../shared/theme/tokens';
 
 const FAQS = [
   {
@@ -46,10 +51,14 @@ const FAQS = [
 type Props = NativeStackScreenProps<RootStackParamList, 'HelpSupport'>;
 
 export function HelpSupportScreen({ navigation }: Props): React.JSX.Element {
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const [openId, setOpenId] = useState<string | null>(FAQS[0].id);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+    >
       <ScreenHeader
         title="Trợ giúp & Hỗ trợ"
         subtitle="Câu hỏi thường gặp & kênh liên hệ Bookly"
@@ -123,7 +132,8 @@ export function HelpSupportScreen({ navigation }: Props): React.JSX.Element {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: AppColorPalette) =>
+  StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.background },
   container: { padding: spacing.md, gap: 14, paddingBottom: spacing.xl },
   groupedCard: {

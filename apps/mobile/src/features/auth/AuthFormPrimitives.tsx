@@ -1,63 +1,207 @@
-import React, { useState } from 'react';
+import React, { forwardRef, useState } from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StatusBar,
   StyleSheet,
-  Text,
-  TextInput,
   type TextInputProps,
   View,
 } from 'react-native';
-import { colors, HAIRLINE, radii, shadows } from '../../shared/theme/tokens';
+import { Text, TextInput } from '../../shared/components/Text';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ArrowLeft2 } from 'iconsax-react-nativejs';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { FadeInView } from '../../shared/components/AnimatedPrimitives';
+import { BooklyWordmark } from '../../shared/components/BooklyLogo';
+import { IconButton } from '../../shared/components/ui';
+import { colors as staticColors, radii, spacing } from '../../shared/theme/tokens';
+import { useTheme } from '../../shared/theme/ThemeProvider';
 
 /**
- * Pure Apple SwiftUI / iCloud Inset-Grouped Form Container:
- * Holds flush input rows separated by 0.5pt inset hairlines with zero nested gray boxes.
+ * Unified Bookly Editorial Auth Shell:
+ * Bridges the moody warm-obsidian atmosphere of Splash / Onboarding / Welcome
+ * seamlessly into the airy warm-stone surface of the main Customer App.
  */
-export function AuthFormGroup({
-  children,
-}: {
+interface AuthScreenShellProps {
+  title: string;
+  subtitle: string;
+  onBack: () => void;
+  compact?: boolean;
   children: React.ReactNode;
-}): React.JSX.Element {
-  return <View style={styles.group}>{children}</View>;
+  footer?: React.ReactNode;
 }
 
-interface AuthFormRowProps extends TextInputProps {
-  label: string;
-  renderIcon: (focused: boolean) => React.ReactNode;
-  rightSlot?: React.ReactNode;
-  error?: string;
-  isLast?: boolean;
-}
-
-export function AuthFormRow({
-  label,
-  renderIcon,
-  rightSlot,
-  error,
-  isLast = false,
-  onFocus,
-  onBlur,
-  style,
-  ...rest
-}: AuthFormRowProps): React.JSX.Element {
-  const [focused, setFocused] = useState(false);
+export function AuthScreenShell({
+  title,
+  subtitle,
+  onBack,
+  compact = false,
+  children,
+  footer,
+}: AuthScreenShellProps): React.JSX.Element {
+  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
 
   return (
-    <View style={styles.rowWrap}>
-      <View style={styles.rowInner}>
-        <View style={styles.iconSlot}>{renderIcon(focused)}</View>
-        <View style={styles.inputCol}>
+    <View style={styles.root}>
+      <StatusBar barStyle="light-content" />
+
+      {/* Warm Obsidian Editorial Top Header Band */}
+      <View
+        style={[
+          styles.headerBand,
+          { paddingTop: insets.top + 8 },
+          compact ? styles.headerBandCompact : styles.headerBandRegular,
+        ]}
+      >
+        <Svg
+          width="100%"
+          height="100%"
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        >
+          <Defs>
+            <RadialGradient id="authHeaderGlow" cx="88%" cy="18%" r="76%">
+              <Stop offset="0%" stopColor="#D66439" stopOpacity="0.28" />
+              <Stop offset="55%" stopColor="#AD4B22" stopOpacity="0.08" />
+              <Stop offset="100%" stopColor="#141210" stopOpacity="0" />
+            </RadialGradient>
+          </Defs>
+          <Rect
+            x="0"
+            y="0"
+            width="100%"
+            height="100%"
+            fill="url(#authHeaderGlow)"
+          />
+        </Svg>
+
+        <View style={styles.topNavRow}>
+          <IconButton
+            useGlass
+            tone="dark"
+            onPress={onBack}
+            accessibilityLabel="Quay lại"
+          >
+            <ArrowLeft2 size={20} color={colors.white} variant="Linear" />
+          </IconButton>
+
+          <BooklyWordmark size={28} tone="light" variant="obsidian" />
+        </View>
+
+        <FadeInView
+          delay={0}
+          style={[
+            styles.headerCopy,
+            compact ? styles.headerCopyCompact : styles.headerCopyRegular,
+          ]}
+        >
+          <Text style={styles.headerTitle}>{title}</Text>
+          <Text style={styles.headerSubtitle}>{subtitle}</Text>
+        </FadeInView>
+      </View>
+
+      {/* Rising Warm-Stone / Dark Interactive Sheet */}
+      <View style={[styles.sheet, { backgroundColor: colors.background }]}>
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <ScrollView
+            contentContainerStyle={[
+              styles.sheetScroll,
+              { paddingBottom: Math.max(insets.bottom, 20) + 12 },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            <View style={styles.sheetBody}>{children}</View>
+            {footer ? <View style={styles.footerWrap}>{footer}</View> : null}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Clean, Modern, Icon-Free Standalone Input Field (Apple Wallet / Stripe / Airbnb style):
+ * Crisp sentence-case label, generous 52pt touch target, terracotta focus ring,
+ * and accessible inline error messaging.
+ */
+export type AuthFieldRef = React.ComponentRef<typeof TextInput>;
+
+export interface AuthFieldProps extends TextInputProps {
+  label: string;
+  labelRight?: React.ReactNode;
+  rightSlot?: React.ReactNode;
+  helperText?: string;
+  error?: string;
+}
+
+export const AuthField = forwardRef<AuthFieldRef, AuthFieldProps>(
+  function AuthField(
+    {
+      label,
+      labelRight,
+      rightSlot,
+      helperText,
+      error,
+      onFocus,
+      onBlur,
+      style,
+      ...rest
+    },
+    ref,
+  ): React.JSX.Element {
+    const { colors, isDark } = useTheme();
+    const [focused, setFocused] = useState(false);
+
+    return (
+      <View style={styles.fieldWrap}>
+        <View style={styles.labelRow}>
           <Text
             style={[
-              styles.microLabel,
-              focused && styles.microLabelFocused,
-              error ? styles.microLabelError : null,
+              styles.label,
+              {
+                color: error
+                  ? colors.danger
+                  : focused
+                    ? colors.brand
+                    : colors.textPrimary,
+              },
             ]}
           >
             {label}
           </Text>
+          {labelRight ? <View>{labelRight}</View> : null}
+        </View>
+
+        <View
+          style={[
+            styles.inputShell,
+            {
+              backgroundColor: error
+                ? isDark
+                  ? 'rgba(248, 113, 113, 0.08)'
+                  : '#FFFBF9'
+                : colors.surface,
+              borderColor: error
+                ? colors.danger
+                : focused
+                  ? colors.brand
+                  : colors.border,
+              borderWidth: error || focused ? 1.5 : 1,
+            },
+          ]}
+        >
           <TextInput
-            style={[styles.input, style]}
+            ref={ref}
+            style={[styles.input, { color: colors.textPrimary }, style]}
             placeholderTextColor={colors.textMuted}
+            selectionColor={colors.brand}
+            accessibilityLabel={label}
             onFocus={(e) => {
               setFocused(true);
               onFocus?.(e);
@@ -68,121 +212,40 @@ export function AuthFormRow({
             }}
             {...rest}
           />
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          {rightSlot ? <View style={styles.rightSlot}>{rightSlot}</View> : null}
         </View>
-        {rightSlot ? <View style={styles.rightSlot}>{rightSlot}</View> : null}
-      </View>
-      {!isLast ? <View style={styles.separator} /> : null}
-    </View>
-  );
-}
 
-const styles = StyleSheet.create({
-  group: {
-    backgroundColor: colors.surface,
-    borderRadius: 22,
-    overflow: 'hidden',
-    ...shadows.card,
+        {error ? (
+          <Text
+            style={[styles.errorText, { color: colors.danger }]}
+            accessibilityLiveRegion="polite"
+          >
+            {error}
+          </Text>
+        ) : helperText ? (
+          <Text style={[styles.helperText, { color: colors.textMuted }]}>
+            {helperText}
+          </Text>
+        ) : null}
+      </View>
+    );
   },
-  rowWrap: {
-    backgroundColor: colors.surface,
-  },
-  rowInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    minHeight: 64,
-    gap: 12,
-  },
-  iconSlot: {
-    width: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  inputCol: {
-    flex: 1,
-    gap: 2,
-  },
-  microLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textMuted,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-  },
-  microLabelFocused: {
-    color: colors.brand,
-  },
-  microLabelError: {
-    color: colors.danger,
-  },
-  input: {
-    paddingVertical: 2,
-    paddingHorizontal: 0,
-    fontSize: 15.5,
-    fontWeight: '500',
-    color: colors.textPrimary,
-  },
-  errorText: {
-    fontSize: 12,
-    color: colors.danger,
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  rightSlot: {
-    paddingLeft: 6,
-  },
-  separator: {
-    height: HAIRLINE,
-    backgroundColor: colors.separator,
-    marginLeft: 52,
-  },
-});
+);
 
 export const authSharedStyles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
-  flex: { flex: 1 },
-  topBar: {
-    paddingHorizontal: 16,
-    paddingTop: 6,
-    paddingBottom: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 28,
-    gap: 22,
-  },
-  heroBlock: {
-    alignItems: 'center',
-    gap: 8,
-    paddingTop: 4,
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    letterSpacing: -0.6,
-    textAlign: 'center',
-    marginTop: 8,
-  },
-  subtitle: {
-    fontSize: 14.5,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    lineHeight: 20,
-    maxWidth: 300,
-  },
   formStack: {
-    gap: 14,
+    gap: 18,
+  },
+  ctaWrap: {
+    marginTop: 6,
+    gap: 12,
+  },
+  optionalTag: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: staticColors.textMuted,
   },
   footerRow: {
-    marginTop: 'auto',
-    paddingTop: 16,
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
@@ -190,27 +253,129 @@ export const authSharedStyles = StyleSheet.create({
   },
   footerText: {
     fontSize: 14.5,
-    color: colors.textSecondary,
+    color: staticColors.textSecondary,
   },
   footerLink: {
     fontSize: 14.5,
     fontWeight: '700',
-    color: colors.brand,
+    color: staticColors.brand,
   },
-  devChip: {
-    flexDirection: 'row',
+  devHintBtn: {
     alignItems: 'center',
     justifyContent: 'center',
-    alignSelf: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
     borderRadius: radii.full,
-    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#D6D0C7',
+    backgroundColor: 'rgba(150, 145, 138, 0.12)',
   },
-  devChipText: {
-    fontSize: 12.5,
+  devHintText: {
+    fontSize: 13,
     fontWeight: '600',
-    color: colors.textSecondary,
+    color: staticColors.textSecondary,
+  },
+});
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: '#141210',
+  },
+  flex: {
+    flex: 1,
+  },
+  headerBand: {
+    backgroundColor: '#141210',
+    paddingHorizontal: spacing.lg,
+  },
+  headerBandRegular: {
+    paddingBottom: 26,
+  },
+  headerBandCompact: {
+    paddingBottom: 20,
+  },
+  topNavRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  headerCopy: {
+    gap: 6,
+  },
+  headerCopyRegular: {
+    marginTop: 22,
+  },
+  headerCopyCompact: {
+    marginTop: 16,
+  },
+  headerTitle: {
+    fontSize: 28,
+    fontWeight: '700',
+    color: staticColors.white,
+    letterSpacing: -0.6,
+  },
+  headerSubtitle: {
+    fontSize: 14.5,
+    color: 'rgba(255, 255, 255, 0.70)',
+    lineHeight: 21,
+  },
+  sheet: {
+    flex: 1,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    overflow: 'hidden',
+  },
+  sheetScroll: {
+    flexGrow: 1,
+    paddingHorizontal: spacing.lg,
+    paddingTop: 26,
+  },
+  sheetBody: {
+    gap: 20,
+  },
+  footerWrap: {
+    marginTop: 'auto',
+    paddingTop: 28,
+  },
+  fieldWrap: {
+    gap: 7,
+  },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  label: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    letterSpacing: -0.1,
+  },
+  inputShell: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 52,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+  },
+  input: {
+    flex: 1,
+    paddingVertical: 13,
+    fontSize: 15.5,
+    fontWeight: '500',
+  },
+  rightSlot: {
+    marginLeft: 10,
+  },
+  helperText: {
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  errorText: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    lineHeight: 17,
   },
 });

@@ -1,3 +1,4 @@
+import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { BookingDetailItem } from '../shared/api/types';
 
 export type CustomerTabParamList = {
@@ -11,7 +12,7 @@ export type CustomerTabParamList = {
 export type RootStackParamList = {
   Onboarding: undefined;
   Welcome: undefined;
-  CustomerTabs: undefined;
+  CustomerTabs: NavigatorScreenParams<CustomerTabParamList> | undefined;
   Login: { returnToBookingConfirm?: boolean } | undefined;
   Register: { returnToBookingConfirm?: boolean } | undefined;
   ForgotPassword: { initialEmail?: string } | undefined;
@@ -27,6 +28,8 @@ export type RootStackParamList = {
   Notifications: undefined;
   EditProfile: undefined;
   ChangePassword: undefined;
+  SavedAndWaitlist: { initialTab?: 'favorites' | 'waitlist' } | undefined;
   Settings: undefined;
   HelpSupport: undefined;
+  LegalDocument: { type: 'privacy' | 'terms' };
 };

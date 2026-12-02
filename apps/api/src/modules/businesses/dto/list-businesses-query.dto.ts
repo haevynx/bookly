@@ -1,7 +1,15 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { BusinessCategory } from '@bookly/shared-types';
-import { Transform } from 'class-transformer';
-import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsEnum,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto';
 
 export class ListBusinessesQueryDto extends PaginationQueryDto {
@@ -23,4 +31,26 @@ export class ListBusinessesQueryDto extends PaginationQueryDto {
   @IsString()
   @MaxLength(100)
   district?: string;
+
+  @ApiPropertyOptional({
+    example: 10.7731,
+    description: 'User latitude for Haversine distance calculation',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  lat?: number;
+
+  @ApiPropertyOptional({
+    example: 106.7009,
+    description: 'User longitude for Haversine distance calculation',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  lng?: number;
 }

@@ -1,12 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   FlatList,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+import { Text } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -14,6 +14,7 @@ import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useQuery } from '@tanstack/react-query';
 import {
+  ArrowDown2,
   ArrowRight2,
   Drop,
   Element3,
@@ -25,6 +26,7 @@ import {
   Scissor,
   SearchNormal1,
   Shop,
+  Star1,
 } from 'iconsax-react-nativejs';
 import { BusinessCategory } from '@bookly/shared-types';
 import type {
@@ -38,17 +40,26 @@ import {
   FadeInView,
 } from '../../shared/components/AnimatedPrimitives';
 import { CoverImage } from '../../shared/components/CoverImage';
+import { FavoriteHeartButton } from '../../shared/components/FavoriteHeartButton';
 import { GlassSurface } from '../../shared/components/GlassSurface';
+import { LocationPickerSheet } from '../../shared/components/LocationPickerSheet';
 import {
   Avatar,
-  CardSkeletonList,
+  BusinessCardSkeletonList,
   EmptyState,
   ErrorBanner,
   LargeTitleHeader,
 } from '../../shared/components/ui';
+import { useFavorites } from '../../shared/hooks/useFavorites';
+import { useI18n } from '../../shared/i18n';
+import { useAppStore } from '../../shared/store/useAppStore';
 import { useAuthStore } from '../../shared/store/useAuthStore';
 import {
-  colors,
+  type AppColorPalette,
+  useTheme,
+} from '../../shared/theme/ThemeProvider';
+import {
+  colors as staticColors,
   HAIRLINE,
   radii,
   shadows,
@@ -56,6 +67,13 @@ import {
   TAB_BAR_BOTTOM_INSET,
 } from '../../shared/theme/tokens';
 import { formatCategoryLabel } from '../../shared/utils/format';
+import { formatDistanceKm, resolveReferenceCoords } from '../../shared/utils/geo';
+import {
+  getCurrentDevicePosition,
+  reverseGeocodePosition,
+} from '../../shared/utils/gps';
+import { requestNotificationPermission } from '../../shared/utils/permissions';
+import { formatAreaLabel } from '../../shared/utils/maps';
 import { resolveEditorialCover } from '../../shared/utils/media';
 
 type HomeNavProp = CompositeNavigationProp<
@@ -66,15 +84,15 @@ type HomeNavProp = CompositeNavigationProp<
 const CATEGORY_FILTERS: Array<{
   label: string;
   value: BusinessCategory | undefined;
-  renderIcon: (active: boolean) => React.JSX.Element;
+  renderIcon: (active: boolean, palette: AppColorPalette) => React.JSX.Element;
 }> = [
   {
     label: 'Tất cả',
     value: undefined,
-    renderIcon: (active) => (
+    renderIcon: (active, palette) => (
       <Element3
         size={15}
-        color={active ? colors.white : colors.textSecondary}
+        color={active ? palette.primaryForeground : palette.textSecondary}
         variant={active ? 'Bold' : 'Linear'}
       />
     ),
@@ -82,10 +100,10 @@ const CATEGORY_FILTERS: Array<{
   {
     label: 'Barber Shop',
     value: BusinessCategory.BARBER_SHOP,
-    renderIcon: (active) => (
+    renderIcon: (active, palette) => (
       <Scissor
         size={15}
-        color={active ? colors.white : colors.textSecondary}
+        color={active ? palette.primaryForeground : palette.textSecondary}
         variant={active ? 'Bold' : 'Linear'}
       />
     ),
@@ -93,10 +111,10 @@ const CATEGORY_FILTERS: Array<{
   {
     label: 'Hair Salon',
     value: BusinessCategory.HAIR_SALON,
-    renderIcon: (active) => (
+    renderIcon: (active, palette) => (
       <MagicStar
         size={15}
-        color={active ? colors.white : colors.textSecondary}
+        color={active ? palette.primaryForeground : palette.textSecondary}
         variant={active ? 'Bold' : 'Linear'}
       />
     ),
@@ -106,36 +124,125 @@ const CATEGORY_FILTERS: Array<{
 const QUICK_STYLES = [
   {
     label: 'Skin Fade',
-    renderIcon: () => <Scissor size={15} color={colors.brand} variant="Bulk" />,
+    preset: { keyword: 'Fade' },
+    renderIcon: (palette: AppColorPalette) => (
+      <Scissor size={15} color={palette.brand} variant="Bulk" />
+    ),
   },
   {
     label: 'Cắt & Gội',
-    renderIcon: () => <Drop size={15} color={colors.brand} variant="Bulk" />,
+    preset: { keyword: 'Barber' },
+    renderIcon: (palette: AppColorPalette) => (
+      <Drop size={15} color={palette.brand} variant="Bulk" />
+    ),
   },
   {
     label: 'Nhuộm / Uốn',
-    renderIcon: () => (
-      <Magicpen size={15} color={colors.brand} variant="Bulk" />
+    preset: { keyword: 'Salon' },
+    renderIcon: (palette: AppColorPalette) => (
+      <Magicpen size={15} color={palette.brand} variant="Bulk" />
     ),
   },
   {
     label: 'Xác nhận ngay',
-    renderIcon: () => <Flash size={15} color={colors.brand} variant="Bulk" />,
+    preset: { instantConfirmOnly: true },
+    renderIcon: (palette: AppColorPalette) => (
+      <Flash size={15} color={palette.brand} variant="Bulk" />
+    ),
   },
 ] as const;
 
 export function HomeScreen(): React.JSX.Element {
   const navigation = useNavigation<HomeNavProp>();
+  const { colors } = useTheme();
+  const { t, language } = useI18n();
   const user = useAuthStore((s) => s.user);
+  const selectedCity = useAppStore((s) => s.selectedCity);
+  const selectedDistrict = useAppStore((s) => s.selectedDistrict);
+  const gpsLocation = useAppStore((s) => s.gpsLocation);
+  const hasAttemptedAutoGps = useAppStore((s) => s.hasAttemptedAutoGps);
+  const setSelectedLocation = useAppStore((s) => s.setSelectedLocation);
+  const setGpsLocation = useAppStore((s) => s.setGpsLocation);
+  const markAutoGpsAttempted = useAppStore((s) => s.markAutoGpsAttempted);
+  const setPendingSearchPreset = useAppStore((s) => s.setPendingSearchPreset);
+  const [showLocationPicker, setShowLocationPicker] = useState(false);
+  const [autoLocating, setAutoLocating] = useState(false);
+  const [manualRefreshing, setManualRefreshing] = useState(false);
+
+  // Automatically request GPS permission & resolve current neighborhood once on launch
+  useEffect(() => {
+    if (hasAttemptedAutoGps || gpsLocation) return;
+    markAutoGpsAttempted();
+    let cancelled = false;
+
+    void (async () => {
+      setAutoLocating(true);
+      const res = await getCurrentDevicePosition();
+      if (!cancelled && res.ok) {
+        const place = await reverseGeocodePosition(
+          res.position.lat,
+          res.position.lng,
+          language,
+        );
+        if (!cancelled && !useAppStore.getState().gpsLocation) {
+          setGpsLocation({
+            lat: res.position.lat,
+            lng: res.position.lng,
+            label: place.label,
+            fullAddress: place.fullAddress,
+          });
+        }
+      }
+      if (!cancelled) {
+        setAutoLocating(false);
+        // Prompt notification permission sequentially after GPS so OS dialogs never collide
+        await requestNotificationPermission({ promptSettingsOnDeny: false });
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    gpsLocation,
+    hasAttemptedAutoGps,
+    language,
+    markAutoGpsAttempted,
+    setGpsLocation,
+  ]);
   const [selectedCategory, setSelectedCategory] = useState<
     BusinessCategory | undefined
   >(undefined);
+  const { favorites, isFavorite, toggleFavorite } = useFavorites();
+  const refCoords = gpsLocation
+    ? { lat: gpsLocation.lat, lng: gpsLocation.lng }
+    : resolveReferenceCoords(selectedCity, selectedDistrict);
+  const activeLocationLabel = autoLocating
+    ? language === 'vi'
+      ? 'Đang định vị...'
+      : 'Locating...'
+    : gpsLocation
+      ? gpsLocation.label
+      : formatAreaLabel(selectedCity, selectedDistrict);
 
   const businessesQuery = useQuery({
-    queryKey: ['businesses', { category: selectedCategory }],
+    queryKey: [
+      'businesses',
+      {
+        category: selectedCategory,
+        city: selectedCity,
+        district: selectedDistrict,
+        lat: refCoords.lat,
+        lng: refCoords.lng,
+      },
+    ],
     queryFn: () =>
       businessesApi.listBusinesses({
         category: selectedCategory,
+        city: selectedCity ?? undefined,
+        district: selectedDistrict ?? undefined,
+        lat: refCoords.lat,
+        lng: refCoords.lng,
         page: 1,
         limit: 20,
       }),
@@ -156,11 +263,14 @@ export function HomeScreen(): React.JSX.Element {
       coverImageUrl: item.coverUrl,
     });
     const hasInstantConfirm = item.branches.some((b) => b.autoConfirmBookings);
+    const primaryBranchId = item.branches[0]?.id;
+    const distanceLabel = formatDistanceKm(item.nearestDistanceKm);
+    const hasRating = (item.reviewCount ?? 0) > 0;
 
     return (
       <FadeInView delay={Math.min(index * 45, 160)}>
         <AnimatedPressable
-          style={styles.businessCard}
+          style={[styles.businessCard, { backgroundColor: colors.surface }]}
           onPress={() =>
             navigation.navigate('BusinessDetail', {
               businessIdOrSlug: item.id,
@@ -172,21 +282,40 @@ export function HomeScreen(): React.JSX.Element {
         >
           <CoverImage uri={coverUri} height={186} scrimOpacity={0.78}>
             <View style={styles.coverOverlayTop}>
-              <GlassSurface
-                effect="regular"
-                fallbackTone="dark"
-                tintColor="rgba(22, 21, 20, 0.36)"
-                style={styles.glassPill}
-              >
-                <Text style={styles.glassPillText}>
-                  {formatCategoryLabel(item.category)}
-                </Text>
-              </GlassSurface>
-              {hasInstantConfirm ? (
-                <View style={styles.instantBadge}>
-                  <Flash size={11} color={colors.white} variant="Bold" />
-                  <Text style={styles.instantText}>Xác nhận ngay</Text>
-                </View>
+              <View style={styles.coverOverlayLeft}>
+                <GlassSurface
+                  effect="regular"
+                  fallbackTone="dark"
+                  tintColor="rgba(22, 21, 20, 0.36)"
+                  style={styles.glassPill}
+                >
+                  <Text style={styles.glassPillText}>
+                    {formatCategoryLabel(item.category)}
+                  </Text>
+                </GlassSurface>
+                {hasInstantConfirm ? (
+                  <View
+                    style={[
+                      styles.instantBadge,
+                      { backgroundColor: colors.brand },
+                    ]}
+                  >
+                    <Flash size={11} color={colors.white} variant="Bold" />
+                    <Text style={styles.instantText}>
+                      {t.home.instantConfirm}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              {primaryBranchId ? (
+                <FavoriteHeartButton
+                  favorited={isFavorite(primaryBranchId)}
+                  onPress={() =>
+                    toggleFavorite(primaryBranchId, () =>
+                      navigation.navigate('Login'),
+                    )
+                  }
+                />
               ) : null}
             </View>
 
@@ -194,12 +323,35 @@ export function HomeScreen(): React.JSX.Element {
               <Text style={styles.coverShopName} numberOfLines={1}>
                 {item.name}
               </Text>
+              {hasRating || distanceLabel ? (
+                <View style={styles.coverMetaRow}>
+                  {hasRating ? (
+                    <View style={styles.ratingInline}>
+                      <Star1 size={13} color="#F59E0B" variant="Bold" />
+                      <Text style={styles.ratingInlineText}>
+                        {(item.ratingAvg ?? 0).toFixed(1)} ({item.reviewCount})
+                      </Text>
+                    </View>
+                  ) : null}
+                  {hasRating && distanceLabel ? (
+                    <Text style={styles.coverMetaDot}>·</Text>
+                  ) : null}
+                  {distanceLabel ? (
+                    <Text style={styles.coverMetaDistance}>
+                      {distanceLabel}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
             </View>
           </CoverImage>
 
           <View style={styles.cardBody}>
             {item.description ? (
-              <Text style={styles.businessDesc} numberOfLines={2}>
+              <Text
+                style={[styles.businessDesc, { color: colors.textSecondary }]}
+                numberOfLines={2}
+              >
                 {item.description}
               </Text>
             ) : null}
@@ -213,7 +365,13 @@ export function HomeScreen(): React.JSX.Element {
                       color={colors.textMuted}
                       variant="Linear"
                     />
-                    <Text style={styles.branchLine} numberOfLines={1}>
+                    <Text
+                      style={[
+                        styles.branchLine,
+                        { color: colors.textSecondary },
+                      ]}
+                      numberOfLines={1}
+                    >
                       {branch.name} · {branch.district}, {branch.city}
                     </Text>
                   </View>
@@ -221,15 +379,24 @@ export function HomeScreen(): React.JSX.Element {
               </View>
             ) : null}
 
-            <View style={styles.cardFooter}>
+            <View
+              style={[
+                styles.cardFooter,
+                { borderTopColor: colors.separator },
+              ]}
+            >
               <View style={styles.branchCountRow}>
                 <Shop size={14} color={colors.secondary} variant="Bulk" />
-                <Text style={styles.branchCountText}>
-                  {item.branches.length} cơ sở đang mở
+                <Text
+                  style={[styles.branchCountText, { color: colors.secondary }]}
+                >
+                  {t.home.branchesOpen(item.branches.length)}
                 </Text>
               </View>
               <View style={styles.bookNowLink}>
-                <Text style={styles.bookNowText}>Xem &amp; Đặt lịch</Text>
+                <Text style={[styles.bookNowText, { color: colors.brand }]}>
+                  {t.home.viewAndBook}
+                </Text>
                 <ArrowRight2 size={14} color={colors.brand} variant="Linear" />
               </View>
             </View>
@@ -241,20 +408,21 @@ export function HomeScreen(): React.JSX.Element {
 
   const renderListHeader = () => (
     <View style={styles.listHeaderWrap}>
-      {/* Floating Search Capsule */}
       <AnimatedPressable
-        style={styles.searchPill}
+        style={[styles.searchPill, { backgroundColor: colors.surface }]}
         onPress={() => navigation.navigate('SearchTab')}
         accessibilityRole="button"
-        accessibilityLabel="Tìm kiếm Barber Shop hoặc Hair Salon"
+        accessibilityLabel={t.home.searchPlaceholder}
       >
         <SearchNormal1 size={18} color={colors.textMuted} variant="Linear" />
-        <Text style={styles.searchPillText} numberOfLines={1}>
-          Tìm Barber, Hair Salon, dịch vụ...
+        <Text
+          style={[styles.searchPillText, { color: colors.textMuted }]}
+          numberOfLines={1}
+        >
+          {t.home.searchPlaceholder}
         </Text>
       </AnimatedPressable>
 
-      {/* Soft Capsule Quick Discovery Strip */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -264,23 +432,99 @@ export function HomeScreen(): React.JSX.Element {
         {QUICK_STYLES.map((item) => (
           <AnimatedPressable
             key={item.label}
-            style={styles.quickPill}
-            onPress={() => navigation.navigate('SearchTab')}
+            style={[styles.quickPill, { backgroundColor: colors.surface }]}
+            onPress={() => {
+              setPendingSearchPreset(item.preset);
+              navigation.navigate('SearchTab');
+            }}
             accessibilityRole="button"
-            accessibilityLabel={`Tìm dịch vụ ${item.label}`}
+            accessibilityLabel={item.label}
           >
-            {item.renderIcon()}
-            <Text style={styles.quickPillLabel}>{item.label}</Text>
+            {item.renderIcon(colors)}
+            <Text
+              style={[styles.quickPillLabel, { color: colors.textPrimary }]}
+            >
+              {item.label}
+            </Text>
           </AnimatedPressable>
         ))}
       </ScrollView>
 
-      {/* Featured Horizontal Editorial Carousel */}
+      {favorites.length > 0 ? (
+        <View style={styles.sectionBlock}>
+          <View style={styles.sectionHeadingRow}>
+            <Text
+              style={[styles.sectionHeading, { color: colors.textPrimary }]}
+            >
+              Tiệm đã lưu
+            </Text>
+            <Text style={[styles.sectionSub, { color: colors.textMuted }]}>
+              {favorites.length} chi nhánh
+            </Text>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.carouselContent}
+            style={styles.bleedScroll}
+          >
+            {favorites.map((fav) => (
+              <AnimatedPressable
+                key={fav.branchId}
+                style={[styles.savedCard, { backgroundColor: colors.surface }]}
+                onPress={() =>
+                  navigation.navigate('BranchDetail', {
+                    branchId: fav.branchId,
+                    branchName: fav.branchName,
+                  })
+                }
+                accessibilityRole="button"
+                accessibilityLabel={fav.branchName}
+              >
+                <View style={styles.savedTop}>
+                  <Text
+                    style={[styles.savedTitle, { color: colors.textPrimary }]}
+                    numberOfLines={1}
+                  >
+                    {fav.branchName}
+                  </Text>
+                  {fav.reviewCount > 0 ? (
+                    <View style={styles.savedRating}>
+                      <Star1 size={12} color="#F59E0B" variant="Bold" />
+                      <Text
+                        style={[
+                          styles.savedRatingText,
+                          { color: colors.textPrimary },
+                        ]}
+                      >
+                        {fav.ratingAvg.toFixed(1)}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text
+                  style={[styles.savedSub, { color: colors.textSecondary }]}
+                  numberOfLines={1}
+                >
+                  {fav.addressLine}, {fav.district}
+                </Text>
+              </AnimatedPressable>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+
       {businesses.length > 0 ? (
         <View style={styles.sectionBlock}>
           <View style={styles.sectionHeadingRow}>
-            <Text style={styles.sectionHeading}>Điểm đến nổi bật</Text>
-            <Text style={styles.sectionSub}>Chọn lọc</Text>
+            <Text
+              style={[styles.sectionHeading, { color: colors.textPrimary }]}
+            >
+              {t.home.featured}
+            </Text>
+            <Text style={[styles.sectionSub, { color: colors.textMuted }]}>
+              {t.home.curated}
+            </Text>
           </View>
           <ScrollView
             horizontal
@@ -307,7 +551,7 @@ export function HomeScreen(): React.JSX.Element {
                     })
                   }
                   accessibilityRole="button"
-                  accessibilityLabel={`Xem cửa hàng nổi bật ${shop.name}`}
+                  accessibilityLabel={shop.name}
                 >
                   <CoverImage
                     uri={coverUri}
@@ -334,7 +578,7 @@ export function HomeScreen(): React.JSX.Element {
                       <Text style={styles.featSub} numberOfLines={1}>
                         {shop.branches[0]
                           ? `${shop.branches[0].district}, ${shop.branches[0].city}`
-                          : `${shop.branches.length} cơ sở`}
+                          : t.home.branchesOpen(shop.branches.length)}
                       </Text>
                     </View>
                   </CoverImage>
@@ -345,11 +589,14 @@ export function HomeScreen(): React.JSX.Element {
         </View>
       ) : null}
 
-      {/* Section Heading + Smooth Capsule Category Filters */}
       <View style={styles.sectionBlock}>
         <View style={styles.sectionHeadingRow}>
-          <Text style={styles.sectionHeading}>Khám phá gần bạn</Text>
-          <Text style={styles.sectionSub}>{businesses.length} cửa hàng</Text>
+          <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>
+            {t.home.exploreNearby}
+          </Text>
+          <Text style={[styles.sectionSub, { color: colors.textMuted }]}>
+            {t.home.shopsCount(businesses.length)}
+          </Text>
         </View>
         <ScrollView
           horizontal
@@ -362,16 +609,28 @@ export function HomeScreen(): React.JSX.Element {
             return (
               <AnimatedPressable
                 key={filter.label}
-                style={[styles.chip, active && styles.chipActive]}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: active ? colors.primary : colors.surface,
+                  },
+                ]}
                 onPress={() => setSelectedCategory(filter.value)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
               >
-                {filter.renderIcon(active)}
+                {filter.renderIcon(active, colors)}
                 <Text
-                  style={[styles.chipText, active && styles.chipTextActive]}
+                  style={[
+                    styles.chipText,
+                    {
+                      color: active
+                        ? colors.primaryForeground
+                        : colors.textSecondary,
+                    },
+                  ]}
                 >
-                  {filter.label}
+                  {filter.value === undefined ? t.common.all : filter.label}
                 </Text>
               </AnimatedPressable>
             );
@@ -382,41 +641,65 @@ export function HomeScreen(): React.JSX.Element {
   );
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+      edges={['top']}
+    >
       <LargeTitleHeader
         eyebrow={
-          <View style={styles.locationPill}>
+          <AnimatedPressable
+            style={styles.locationPill}
+            onPress={() => setShowLocationPicker(true)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={activeLocationLabel}
+          >
             <Location size={13} color={colors.brand} variant="Bold" />
-            <Text style={styles.locationText}>TP. Hồ Chí Minh</Text>
-          </View>
+            <Text
+              style={[styles.locationText, { color: colors.brand }]}
+              numberOfLines={1}
+            >
+              {activeLocationLabel}
+            </Text>
+            <ArrowDown2 size={13} color={colors.brand} variant="Linear" />
+          </AnimatedPressable>
         }
-        title={user ? user.fullName : 'Khám phá'}
+        title={user ? user.fullName : t.home.discoverTitle}
         rightSlot={
           !user ? (
             <AnimatedPressable
-              style={styles.loginChip}
+              style={[styles.loginChip, { backgroundColor: colors.primary }]}
               onPress={() => navigation.navigate('Login')}
               accessibilityRole="button"
-              accessibilityLabel="Đăng nhập"
+              accessibilityLabel={t.home.login}
             >
-              <LoginCurve size={15} color={colors.white} variant="Linear" />
-              <Text style={styles.loginChipText}>Đăng nhập</Text>
+              <LoginCurve
+                size={15}
+                color={colors.primaryForeground}
+                variant="Linear"
+              />
+              <Text
+                style={[
+                  styles.loginChipText,
+                  { color: colors.primaryForeground },
+                ]}
+              >
+                {t.home.login}
+              </Text>
             </AnimatedPressable>
           ) : (
             <AnimatedPressable
               onPress={() => navigation.navigate('ProfileTab')}
               accessibilityRole="button"
-              accessibilityLabel="Mở hồ sơ tài khoản"
+              accessibilityLabel={t.tabs.profile}
             >
-              <Avatar name={user.fullName} size={40} />
+              <Avatar name={user.fullName} uri={user.avatarUrl} size={40} />
             </AnimatedPressable>
           )
         }
       />
 
-      {businessesQuery.isLoading ? (
-        <CardSkeletonList count={3} />
-      ) : businessesQuery.isError ? (
+      {businessesQuery.isError ? (
         <View style={styles.padded}>
           <ErrorBanner
             message={`Không thể kết nối máy chủ: ${businessesQuery.error.message}`}
@@ -427,7 +710,12 @@ export function HomeScreen(): React.JSX.Element {
         </View>
       ) : (
         <FlatList
-          data={businesses}
+          data={
+            businessesQuery.isPending ||
+            (businessesQuery.isFetching && !manualRefreshing)
+              ? []
+              : businesses
+          }
           keyExtractor={(item) => item.id}
           renderItem={renderBusinessCard}
           ListHeaderComponent={renderListHeader}
@@ -436,31 +724,57 @@ export function HomeScreen(): React.JSX.Element {
           refreshControl={
             <RefreshControl
               tintColor={colors.brand}
-              refreshing={businessesQuery.isRefetching}
+              colors={[colors.brand]}
+              progressBackgroundColor={colors.surface}
+              refreshing={manualRefreshing}
               onRefresh={() => {
-                void businessesQuery.refetch();
+                setManualRefreshing(true);
+                void businessesQuery.refetch().finally(() => {
+                  setManualRefreshing(false);
+                });
               }}
             />
           }
           ListEmptyComponent={
-            <EmptyState
-              icon={<Shop size={26} color={colors.brand} variant="Bulk" />}
-              title="Chưa có cửa hàng nào"
-              description="Thử đổi bộ lọc danh mục hoặc tải lại danh sách."
-              actionLabel="Tải lại"
-              onAction={() => {
-                void businessesQuery.refetch();
-              }}
-            />
+            businessesQuery.isPending ||
+            (businessesQuery.isFetching && !manualRefreshing) ? (
+              <BusinessCardSkeletonList count={2} />
+            ) : (
+              <EmptyState
+                icon={<Shop size={26} color={colors.brand} variant="Bulk" />}
+                title={t.home.emptyAreaTitle}
+                description={t.home.emptyAreaDesc}
+                actionLabel={
+                  selectedCity || selectedDistrict
+                    ? t.home.viewAllAreas
+                    : t.common.retry
+                }
+                onAction={() => {
+                  if (selectedCity || selectedDistrict) {
+                    setSelectedLocation(null, null);
+                  } else {
+                    void businessesQuery.refetch();
+                  }
+                }}
+              />
+            )
           }
         />
       )}
+
+      <LocationPickerSheet
+        visible={showLocationPicker}
+        selectedCity={selectedCity}
+        selectedDistrict={selectedDistrict}
+        onSelect={setSelectedLocation}
+        onClose={() => setShowLocationPicker(false)}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
+  safeArea: { flex: 1 },
   locationPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -470,19 +784,16 @@ const styles = StyleSheet.create({
   locationText: {
     fontSize: 12.5,
     fontWeight: '600',
-    color: colors.brand,
   },
   loginChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: colors.primary,
     paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: radii.full,
   },
   loginChipText: {
-    color: colors.white,
     fontSize: 13.5,
     fontWeight: '600',
   },
@@ -494,7 +805,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: colors.surface,
     borderRadius: radii.full,
     paddingHorizontal: 16,
     paddingVertical: 13,
@@ -502,7 +812,6 @@ const styles = StyleSheet.create({
   },
   searchPillText: {
     flex: 1,
-    color: colors.textMuted,
     fontSize: 15,
     fontWeight: '400',
   },
@@ -517,7 +826,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    backgroundColor: colors.surface,
     borderRadius: radii.full,
     paddingVertical: 9,
     paddingHorizontal: 14,
@@ -526,7 +834,6 @@ const styles = StyleSheet.create({
   quickPillLabel: {
     fontSize: 13.5,
     fontWeight: '600',
-    color: colors.textPrimary,
   },
   sectionBlock: { gap: 11 },
   sectionHeadingRow: {
@@ -537,13 +844,11 @@ const styles = StyleSheet.create({
   sectionHeading: {
     fontSize: 19,
     fontWeight: '700',
-    color: colors.textPrimary,
     letterSpacing: -0.4,
   },
   sectionSub: {
     fontSize: 12.5,
     fontWeight: '500',
-    color: colors.textMuted,
     fontVariant: ['tabular-nums'],
   },
   carouselContent: {
@@ -568,7 +873,7 @@ const styles = StyleSheet.create({
   featTitle: {
     fontSize: 16.5,
     fontWeight: '700',
-    color: colors.white,
+    color: staticColors.white,
     letterSpacing: -0.2,
   },
   featSub: {
@@ -587,19 +892,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 15,
     paddingVertical: 9,
     borderRadius: radii.full,
-    backgroundColor: colors.surface,
     ...shadows.soft,
-  },
-  chipActive: {
-    backgroundColor: colors.primary,
   },
   chipText: {
     fontSize: 13.5,
     fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  chipTextActive: {
-    color: colors.white,
   },
   padded: { flex: 1, padding: spacing.md },
   listContent: {
@@ -609,7 +906,6 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   businessCard: {
-    backgroundColor: colors.surface,
     borderRadius: 22,
     overflow: 'hidden',
     ...shadows.card,
@@ -621,13 +917,77 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 8,
   },
+  coverOverlayLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+  },
+  coverMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 3,
+  },
+  ratingInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  ratingInlineText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  coverMetaDot: {
+    color: 'rgba(255, 255, 255, 0.65)',
+    fontSize: 12.5,
+  },
+  coverMetaDistance: {
+    color: 'rgba(255, 255, 255, 0.9)',
+    fontSize: 12.5,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  savedCard: {
+    width: 224,
+    borderRadius: 16,
+    padding: 13,
+    gap: 4,
+    ...shadows.soft,
+  },
+  savedTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  savedTitle: {
+    flex: 1,
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
+  savedRating: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  savedRatingText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  savedSub: {
+    fontSize: 12.5,
+  },
   glassPill: {
     paddingHorizontal: 11,
     paddingVertical: 5,
     borderRadius: radii.full,
   },
   glassPillText: {
-    color: colors.white,
+    color: staticColors.white,
     fontSize: 11.5,
     fontWeight: '600',
   },
@@ -635,13 +995,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: colors.brand,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: radii.full,
   },
   instantText: {
-    color: colors.white,
+    color: staticColors.white,
     fontSize: 11,
     fontWeight: '600',
   },
@@ -653,7 +1012,7 @@ const styles = StyleSheet.create({
   coverShopName: {
     fontSize: 20,
     fontWeight: '700',
-    color: colors.white,
+    color: staticColors.white,
     letterSpacing: -0.3,
   },
   cardBody: {
@@ -662,7 +1021,6 @@ const styles = StyleSheet.create({
   },
   businessDesc: {
     fontSize: 14,
-    color: colors.textSecondary,
     lineHeight: 20,
   },
   branchPreviewList: {
@@ -676,7 +1034,6 @@ const styles = StyleSheet.create({
   branchLine: {
     flex: 1,
     fontSize: 13,
-    color: colors.textPrimary,
     fontWeight: '500',
   },
   cardFooter: {
@@ -685,7 +1042,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingTop: 12,
     borderTopWidth: HAIRLINE,
-    borderTopColor: colors.separator,
   },
   branchCountRow: {
     flexDirection: 'row',
@@ -695,7 +1051,6 @@ const styles = StyleSheet.create({
   branchCountText: {
     fontSize: 13,
     fontWeight: '600',
-    color: colors.secondary,
   },
   bookNowLink: {
     flexDirection: 'row',
@@ -705,6 +1060,5 @@ const styles = StyleSheet.create({
   bookNowText: {
     fontSize: 13.5,
     fontWeight: '700',
-    color: colors.brand,
   },
 });

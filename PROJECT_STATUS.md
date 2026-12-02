@@ -1,7 +1,7 @@
 # PROJECT_STATUS.md — Tiến độ dự án Bookly
 
-> **Cập nhật lần cuối:** 2026-11-28
-> **Phase hiện tại:** **Phase 6 — Web Admin (`apps/admin`), In-App Notifications & Basic Analytics** *(Hoàn thành & Đã xác minh — Chờ review trước khi sang Phase 7)*
+> **Cập nhật lần cuối:** 2026-11-30
+> **Phase hiện tại:** **Commercial Feature Pack (Waves 1–3) + Phase 6 hoàn tất** *(Đã xác minh — Sẵn sàng sang Stage 4 Admin UI polish & Phase 7 Deployment)*
 
 ---
 
@@ -69,6 +69,13 @@
 
 ---
 
-## 4. Bước tiếp theo
+## 4. Commercial Feature Pack (Waves 1–3 — Chuẩn thương mại)
+- [x] **Wave 1 — Trust & Discovery:** Verified Reviews & Ratings (`reviews` + denormalized ratings trên `businesses`/`branches`/`staff`, Owner reply trên Admin), Favorites (`favorite_branches` + tim lưu trên Mobile), GPS Haversine distance (`km`) & sort "Gần tôi nhất" / "Đánh giá cao nhất".
+- [x] **Wave 2 — Growth & In-Store:** Vouchers & Promotions (`vouchers` với atomic usage-limit protection + snapshot giảm giá trên `bookings`, quản lý trên Admin), QR Check-in (`BookingQrCode` SVG chuẩn ISO Version 2 trên Mobile + `POST /businesses/:id/bookings/check-in` trên Admin), Loyalty Stamp Cards (`loyalty_accounts` / `loyalty_transactions`, tự tích tem khi `COMPLETED`, đổi 5 tem lấy voucher 50.000đ).
+- [x] **Wave 3 — Operations & Craft:** Booking Reminder Scheduler (`BookingReminderService` tự gửi `BOOKING_REMINDER` trước 2 giờ, idempotent qua `reminderSentAt`), nút "Thêm vào Lịch" trên Mobile, Waitlist tự động báo khi có lịch hủy (`waitlist_entries` + `@OnEvent(booking.cancelled)`), Stylist Portfolio Gallery (`staff_portfolio_images` trên Mobile & Admin).
 
-Chờ người dùng review **Stage 3 — Customer Mobile App** trước khi chuyển sang **Stage 4 — Admin Web (`apps/admin`)**.
+---
+
+## 5. Bước tiếp theo
+
+Chờ người dùng trải nghiệm bản nâng cấp Commercial Waves 1–3 trên Mobile & Web Admin trước khi chuyển sang **Stage 4 — Admin Web UI Polish** hoặc **Phase 7 — Security Hardening, CI/CD & Deployment**.

@@ -11,8 +11,10 @@ import {
   Scissors,
   ShieldCheck,
   SignOut,
+  Star,
   Storefront,
   Sun,
+  Tag,
   UsersThree,
   X,
 } from '@phosphor-icons/react';
@@ -29,7 +31,9 @@ import { BranchServicesPage } from './features/catalog/BranchServicesPage';
 import { OverviewPage } from './features/dashboard/OverviewPage';
 import { NotificationsPage } from './features/notifications/NotificationsPage';
 import { PlatformUsersPage } from './features/platform/PlatformUsersPage';
+import { ReviewsPage } from './features/reviews/ReviewsPage';
 import { StaffPage } from './features/staff/StaffPage';
+import { VouchersPage } from './features/vouchers/VouchersPage';
 import { cn, getInitials } from './lib/utils';
 import { adminApi } from './shared/api/adminApi';
 import { restoreAdminSession } from './shared/api/httpClient';
@@ -41,6 +45,8 @@ const TAB_TITLES: Record<AdminTabKey, string> = {
   bookings: 'Lịch hẹn & Điều phối',
   services: 'Dịch vụ & Bảng giá',
   staff: 'Đội ngũ Nhân viên',
+  reviews: 'Đánh giá khách hàng',
+  vouchers: 'Voucher & Khuyến mãi',
   notifications: 'Trung tâm Thông báo',
   platformUsers: 'Quản trị Hệ thống',
 };
@@ -167,6 +173,18 @@ export function App() {
       key: 'staff',
       label: 'Đội ngũ Nhân viên',
       icon: UsersThree,
+      visible: Boolean(activeBusinessId),
+    },
+    {
+      key: 'reviews',
+      label: 'Đánh giá khách hàng',
+      icon: Star,
+      visible: Boolean(activeBusinessId),
+    },
+    {
+      key: 'vouchers',
+      label: 'Voucher & Khuyến mãi',
+      icon: Tag,
       visible: Boolean(activeBusinessId),
     },
     {
@@ -434,6 +452,17 @@ export function App() {
 
               {activeTab === 'staff' && activeBusinessId ? (
                 <StaffPage businessId={activeBusinessId} isOwner={isOwner} />
+              ) : null}
+
+              {activeTab === 'reviews' && activeBusinessId ? (
+                <ReviewsPage businessId={activeBusinessId} />
+              ) : null}
+
+              {activeTab === 'vouchers' && activeBusinessId ? (
+                <VouchersPage
+                  businessId={activeBusinessId}
+                  isOwner={isOwner}
+                />
               ) : null}
 
               {activeTab === 'notifications' ? <NotificationsPage /> : null}

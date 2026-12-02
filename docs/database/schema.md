@@ -480,3 +480,21 @@ Schema MVP đã được thiết kế để các bảng sau gắn thêm tự nhi
 1. **Snapshot Pattern (`booking_items.*_snapshot`):** Không bao giờ tính tiền lịch hẹn cũ bằng cách `JOIN services` lấy `services.price_amount` hiện tại, vì khi tiệm đổi giá thì lịch sử doanh thu sẽ bị sai lệch.
 2. **Partial Index & Partial Exclusion Constraint:** Dùng mệnh đề `WHERE` trong index/constraint của PostgreSQL giúp ràng buộc chỉ áp dụng lên tập dữ liệu đang hoạt động (`deleted_at IS NULL`, `status IN (...)`), vừa nhỏ gọn vừa xử lý hoàn hảo soft delete và trạng thái hủy.
 3. **Tại sao `bookings` có cả `business_id` lẫn `branch_id`?** Về lý thuyết chuẩn hóa 3NF, `branch_id` đã suy ra được `business_id`. Tuy nhiên, lưu thêm `business_id` (có kiểm tra nhất quán ở service layer) giúp mọi truy vấn phân quyền tenant và báo cáo cấp cửa hàng lọc trực tiếp `WHERE business_id = $1` mà không cần `JOIN branches` liên tục.
+
+---
+
+## Phần mở rộng Thương mại (Waves 1–3)
+
+### Nhóm G: Đánh giá xác thực & Tiệm yêu thích
+- **`reviews`:** `booking_id` (`UNIQUE`, FK → `bookings`), `business_id`, `branch_id`, `staff_id`, `customer_id`, `branch_rating` (`SMALLINT 1..5`), `staff_rating` (`SMALLINT 1..5`), `comment`, `owner_reply`, `owner_replied_at`. Mỗi lịch `COMPLETED` chỉ được đánh giá đúng 1 lần; mỗi lần tạo review sẽ cập nhật nguyên tử cột denormalized `rating_avg` (`DECIMAL(3,2)`) và `review_count` (`INT`) trên `businesses`, `branches`, và `staff`.
+- **`favorite_branches`:** Khóa chính phức hợp `(user_id, branch_id)`, index `(user_id, created_at DESC)`.
+
+### Nhóm H: Voucher & Thẻ tích điểm thành viên (Loyalty)
+- **`vouchers`:** `business_id`, `branch_id` (nullable = áp dụng toàn chuỗi), `code` (`UNIQUE(business_id, code)`), `discount_type` (`PERCENTAGE | FIXED_AMOUNT`), `discount_value`, `max_discount_amount`, `min_order_amount`, `usage_limit`, `used_count`, `starts_at`, `expires_at`, `is_active`.
+- **Snapshot trên `bookings`:** Bổ sung `subtotal_price_amount`, `discount_amount`, `voucher_id`, `voucher_code_snapshot`, `checked_in_at`, `reminder_sent_at` để bảo toàn hóa đơn lịch sử, theo dõi QR check-in và chống gửi trùng nhắc lịch.
+- **`loyalty_accounts` & `loyalty_transactions`:** Khóa duy nhất `(user_id, business_id)` theo dõi `stamps_count`, `lifetime_stamps`, `points_balance` và sổ cái biến động từng giao dịch (tích `+1 tem` khi `COMPLETED`, trừ `-5 tem` khi đổi voucher `50.000đ`).
+
+### Nhóm I: Danh sách chờ (Waitlist) & Portfolio chuyên viên
+- **`waitlist_entries`:** `business_id`, `branch_id`, `customer_id`, `staff_id` (nullable), `preferred_date` (`YYYY-MM-DD`), `preferred_start_time`, `service_ids` (`JSONB`), `status` (`ACTIVE | NOTIFIED | BOOKED | EXPIRED | CANCELLED`), `notified_at`.
+- **`staff_portfolio_images`:** `staff_id`, `url`, `caption`, `sort_order`.
+- Mở rộng enum `NotificationType` thêm `WAITLIST_SLOT_OPENED`.

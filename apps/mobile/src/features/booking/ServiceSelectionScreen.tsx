@@ -1,5 +1,6 @@
-import React from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo } from 'react';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { Text } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useQuery } from '@tanstack/react-query';
@@ -28,11 +29,16 @@ import {
   ScreenHeader,
   StickyFooterBar,
 } from '../../shared/components/ui';
+import { useI18n } from '../../shared/i18n';
 import {
   MAX_BOOKING_SERVICES,
   useBookingDraftStore,
 } from '../../shared/store/useBookingDraftStore';
-import { colors, radii, spacing } from '../../shared/theme/tokens';
+import {
+  type AppColorPalette,
+  useTheme,
+} from '../../shared/theme/ThemeProvider';
+import { radii, spacing } from '../../shared/theme/tokens';
 import { formatDuration, formatVnd } from '../../shared/utils/format';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ServiceSelection'>;
@@ -42,6 +48,9 @@ export function ServiceSelectionScreen({
   route,
 }: Props): React.JSX.Element {
   const { branchId } = route.params;
+  const { colors } = useTheme();
+  const { t } = useI18n();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const branch = useBookingDraftStore((s) => s.branch);
   const selectedServices = useBookingDraftStore((s) => s.selectedServices);
   const toggleService = useBookingDraftStore((s) => s.toggleService);
@@ -126,55 +135,71 @@ export function ServiceSelectionScreen({
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+      edges={['top']}
+    >
       <ScreenHeader
-        title="Chọn dịch vụ"
-        subtitle={
-          branch
-            ? `${branch.name} · Tối đa ${MAX_BOOKING_SERVICES} dịch vụ`
-            : `Chọn tối đa ${MAX_BOOKING_SERVICES} dịch vụ`
-        }
+        title={t.bookingFlow.selectServicesTitle}
+        subtitle={t.bookingFlow.selectServicesSub(
+          branch?.name,
+          MAX_BOOKING_SERVICES,
+        )}
         onBack={() => navigation.goBack()}
       />
       <BookingStepProgress currentStep={1} />
 
-      {servicesQuery.isLoading ? (
-        <CardSkeletonList count={4} />
-      ) : servicesQuery.isError ? (
-        <View style={styles.padded}>
-          <ErrorBanner
-            message={servicesQuery.error.message}
-            onRetry={() => {
-              void servicesQuery.refetch();
-            }}
-          />
-        </View>
-      ) : (
-        <FlatList
-          data={servicesQuery.data ?? []}
-          keyExtractor={(item) => item.id}
-          renderItem={renderItem}
-          contentContainerStyle={styles.listContent}
-          showsVerticalScrollIndicator={false}
-          ListEmptyComponent={
-            <EmptyState
-              icon={<Scissor size={26} color={colors.brand} variant="Bulk" />}
-              title="Chi nhánh chưa mở bán dịch vụ nào"
+      <View style={styles.body}>
+        {servicesQuery.isLoading ? (
+          <CardSkeletonList count={4} />
+        ) : servicesQuery.isError ? (
+          <View style={styles.padded}>
+            <ErrorBanner
+              message={servicesQuery.error.message}
+              onRetry={() => {
+                void servicesQuery.refetch();
+              }}
             />
-          }
-        />
-      )}
+          </View>
+        ) : (
+          <FlatList
+            data={servicesQuery.data ?? []}
+            keyExtractor={(item) => item.id}
+            renderItem={renderItem}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                tintColor={colors.brand}
+                colors={[colors.brand]}
+                progressBackgroundColor={colors.surface}
+                refreshing={servicesQuery.isRefetching}
+                onRefresh={() => {
+                  void servicesQuery.refetch();
+                }}
+              />
+            }
+            ListEmptyComponent={
+              <EmptyState
+                icon={<Scissor size={26} color={colors.brand} variant="Bulk" />}
+                title="Chi nhánh chưa mở bán dịch vụ nào"
+              />
+            }
+          />
+        )}
+      </View>
 
       <StickyFooterBar>
         <View style={styles.footerSummary}>
           <Text style={styles.footerCount}>
-            {selectedServices.length} dịch vụ · {formatDuration(totalDuration)}
+            {t.bookingFlow.servicesCount(selectedServices.length)} ·{' '}
+            {formatDuration(totalDuration)}
           </Text>
           <Text style={styles.footerTotal}>{formatVnd(totalPrice)}</Text>
         </View>
         <Button
           variant="brand"
-          label="Tiếp tục: Chọn chuyên viên"
+          label={t.bookingFlow.continueStaff}
           rightIcon={
             <ArrowRight
               size={17}
@@ -192,10 +217,13 @@ export function ServiceSelectionScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: AppColorPalette) =>
+  StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.background },
+  body: { flex: 1 },
   padded: { padding: spacing.md },
   listContent: {
+    flexGrow: 1,
     paddingHorizontal: spacing.md,
     paddingTop: 6,
     gap: 12,

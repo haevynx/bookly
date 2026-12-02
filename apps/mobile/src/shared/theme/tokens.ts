@@ -72,9 +72,9 @@ export const HAIRLINE = StyleSheet.hairlineWidth;
 
 /**
  * Generous bottom scroll clearance on root tabs so scrollable content clears
- * Apple's floating iOS 26 Liquid Glass tab bar cleanly.
+ * both Apple's floating iOS 26 Liquid Glass tab bar and Bookly's floating Android capsule dock.
  */
-export const TAB_BAR_BOTTOM_INSET = Platform.OS === 'ios' ? 112 : 32;
+export const TAB_BAR_BOTTOM_INSET = Platform.OS === 'ios' ? 112 : 108;
 
 export const iconSizes = {
   xs: componentDimensions.iconXs,
@@ -91,7 +91,10 @@ export const shadows = {
       shadowOpacity: 0.045,
       shadowRadius: 12,
     },
-    android: { elevation: 1 },
+    android: {
+      elevation: 2,
+      shadowColor: 'rgba(22, 21, 20, 0.24)',
+    },
     default: {},
   }),
   soft: Platform.select<ViewStyle>({
@@ -101,7 +104,10 @@ export const shadows = {
       shadowOpacity: 0.06,
       shadowRadius: 6,
     },
-    android: { elevation: 1 },
+    android: {
+      elevation: 2,
+      shadowColor: 'rgba(22, 21, 20, 0.22)',
+    },
     default: {},
   }),
   floating: Platform.select<ViewStyle>({
@@ -111,7 +117,10 @@ export const shadows = {
       shadowOpacity: 0.09,
       shadowRadius: 20,
     },
-    android: { elevation: 5 },
+    android: {
+      elevation: 8,
+      shadowColor: 'rgba(22, 21, 20, 0.32)',
+    },
     default: {},
   }),
 } as const;

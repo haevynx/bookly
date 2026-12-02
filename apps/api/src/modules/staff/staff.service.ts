@@ -10,12 +10,24 @@ import { PrismaService } from '../../database/prisma.service';
 import type { RequestBusinessMembership } from '../auth/types/authenticated-user.type';
 import { BusinessesService } from '../businesses/businesses.service';
 import { AssignStaffServicesDto } from './dto/assign-staff-services.dto';
+import { CreateStaffPortfolioImageDto } from './dto/create-staff-portfolio-image.dto';
 import { CreateStaffDto } from './dto/create-staff.dto';
 import { UpdateStaffDto } from './dto/update-staff.dto';
 
 const STAFF_WITH_SERVICES_INCLUDE = {
   branch: {
     select: { id: true, name: true },
+  },
+  portfolioImages: {
+    orderBy: { sortOrder: 'asc' as const },
+    select: {
+      id: true,
+      staffId: true,
+      url: true,
+      caption: true,
+      sortOrder: true,
+      createdAt: true,
+    },
   },
   staffServices: {
     select: {
@@ -228,6 +240,49 @@ export class StaffService {
       where: { id: staffId },
       include: STAFF_WITH_SERVICES_INCLUDE,
     });
+  }
+
+  async addPortfolioImage(
+    businessId: string,
+    staffId: string,
+    dto: CreateStaffPortfolioImageDto,
+  ) {
+    await this.assertStaffBelongsToBusiness(businessId, staffId);
+
+    const created = await this.prisma.staffPortfolioImage.create({
+      data: {
+        staffId,
+        url: dto.url,
+        caption: dto.caption ?? null,
+        sortOrder: dto.sortOrder ?? 0,
+      },
+    });
+
+    return {
+      ...created,
+      createdAt: created.createdAt.toISOString(),
+    };
+  }
+
+  async deletePortfolioImage(
+    businessId: string,
+    staffId: string,
+    imageId: string,
+  ): Promise<void> {
+    await this.assertStaffBelongsToBusiness(businessId, staffId);
+
+    const existing = await this.prisma.staffPortfolioImage.findFirst({
+      where: { id: imageId, staffId },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'RESOURCE_NOT_FOUND',
+        message: 'Portfolio image not found for this staff member',
+      });
+    }
+
+    await this.prisma.staffPortfolioImage.delete({ where: { id: imageId } });
   }
 
   async assertStaffBelongsToBusiness(

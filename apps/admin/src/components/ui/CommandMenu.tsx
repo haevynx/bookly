@@ -10,7 +10,9 @@ import {
   People,
   Scissor,
   ShieldTick,
+  Star1,
   Sun1,
+  TicketDiscount,
 } from 'iconsax-reactjs';
 import { useThemeStore } from '../../shared/store/useThemeStore';
 
@@ -19,6 +21,8 @@ export type AdminTabKey =
   | 'bookings'
   | 'services'
   | 'staff'
+  | 'reviews'
+  | 'vouchers'
   | 'notifications'
   | 'platformUsers';
 
@@ -103,6 +107,22 @@ export function CommandMenu({
                   >
                     <People size={17} color="currentColor" variant="Bulk" />
                     <span>Đội ngũ Nhân viên</span>
+                  </Command.Item>
+                ) : null}
+                {canViewBusiness ? (
+                  <Command.Item
+                    onSelect={() => runAndClose(() => onSelectTab('reviews'))}
+                  >
+                    <Star1 size={17} color="currentColor" variant="Bulk" />
+                    <span>Đánh giá khách hàng</span>
+                  </Command.Item>
+                ) : null}
+                {canViewBusiness ? (
+                  <Command.Item
+                    onSelect={() => runAndClose(() => onSelectTab('vouchers'))}
+                  >
+                    <TicketDiscount size={17} color="currentColor" variant="Bulk" />
+                    <span>Voucher &amp; Mã giảm giá</span>
                   </Command.Item>
                 ) : null}
                 <Command.Item

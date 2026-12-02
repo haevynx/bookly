@@ -1,15 +1,18 @@
-import { Body, Controller, Get, Patch } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Patch, Post } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { UserProfile } from '@bookly/shared-types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { DeleteAccountDto } from './dto/delete-account.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { UploadAvatarDto } from './dto/upload-avatar.dto';
 import { UsersService } from './users.service';
 
 @ApiTags('Users')
@@ -37,6 +40,29 @@ export class UsersController {
     return this.usersService.updateMyProfile(user.id, dto);
   }
 
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
+  @Post('me/avatar')
+  @ApiOperation({
+    summary: 'Upload a base64 JPEG/PNG/WebP avatar for the current user',
+  })
+  @ApiOkResponse({ description: 'Updated user profile with new avatarUrl' })
+  async uploadAvatar(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UploadAvatarDto,
+  ): Promise<UserProfile> {
+    return this.usersService.uploadMyAvatar(user.id, dto);
+  }
+
+  @Delete('me/avatar')
+  @ApiOperation({ summary: 'Remove current user avatar' })
+  @ApiOkResponse({ description: 'Updated user profile with avatar cleared' })
+  async removeAvatar(
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<UserProfile> {
+    return this.usersService.removeMyAvatar(user.id);
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Patch('me/password')
   @ApiOperation({
     summary: 'Change current user password and revoke all existing sessions',
@@ -47,5 +73,19 @@ export class UsersController {
     @Body() dto: ChangePasswordDto,
   ): Promise<{ message: string }> {
     return this.usersService.changeMyPassword(user.id, dto);
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Delete('me')
+  @ApiOperation({
+    summary:
+      'Permanently delete (soft-delete & anonymize) current user account and revoke all sessions',
+  })
+  @ApiOkResponse({ description: 'Account deleted successfully' })
+  async deleteMe(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: DeleteAccountDto,
+  ): Promise<{ message: string }> {
+    return this.usersService.deleteMyAccount(user.id, dto);
   }
 }

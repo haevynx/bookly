@@ -3,11 +3,11 @@ import {
   Pressable,
   type PressableProps,
   StyleSheet,
-  Text,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { Text } from './Text';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -21,7 +21,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { TickCircle } from 'iconsax-react-nativejs';
 import { motionDuration } from '@bookly/design-tokens';
-import { colors, radii, shadows, spacing } from '../theme/tokens';
+import { radii, spacing } from '../theme/tokens';
+import { useTheme } from '../theme/ThemeProvider';
 
 const AnimatedNativePressable = Animated.createAnimatedComponent(Pressable);
 
@@ -142,6 +143,7 @@ export function SkeletonBox({
   radius?: number;
   style?: StyleProp<ViewStyle>;
 }): React.JSX.Element {
+  const { colors } = useTheme();
   const reducedMotion = useReducedMotion();
   const opacity = useSharedValue(0.45);
 
@@ -183,42 +185,85 @@ export function SkeletonBox({
 const BOOKING_STEPS = ['Dịch vụ', 'Chuyên viên', 'Ngày & Giờ'] as const;
 
 /**
- * Apple SwiftUI Capsule Step Pill Track:
- * Replaces clunky lines with a single soft segmented pill track where
- * the active step floats cleanly as a white capsule and completed steps show a crisp check.
+ * Refined Linear Booking Stepper (Stripe / Airbnb / Apple Checkout language):
+ * Uses 3 crisp proportional progress bars with subtle step metadata underneath,
+ * visually distinct from interactive SegmentedControls.
  */
 export function BookingStepProgress({
   currentStep,
 }: {
   currentStep: 1 | 2 | 3;
 }): React.JSX.Element {
+  const { colors } = useTheme();
   return (
-    <View style={stepStyles.outer} accessibilityRole="progressbar">
-      <View style={stepStyles.track}>
+    <View
+      style={stepStyles.outer}
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 1, max: 3, now: currentStep }}
+      accessibilityLabel={`Bước ${currentStep} trên 3: ${BOOKING_STEPS[currentStep - 1]}`}
+    >
+      <View style={stepStyles.barsRow}>
         {BOOKING_STEPS.map((label, idx) => {
           const stepNumber = idx + 1;
           const done = stepNumber < currentStep;
           const active = stepNumber === currentStep;
           return (
-            <View
-              key={label}
-              style={[stepStyles.pill, active && stepStyles.pillActive]}
-            >
-              {done ? (
-                <TickCircle size={14} color={colors.brand} variant="Bold" />
-              ) : active ? (
-                <View style={stepStyles.activeDot} />
-              ) : null}
-              <Text
+            <View key={label} style={stepStyles.stepCol}>
+              <View
                 style={[
-                  stepStyles.label,
-                  done && stepStyles.labelDone,
-                  active && stepStyles.labelActive,
+                  stepStyles.barTrack,
+                  {
+                    backgroundColor:
+                      done || active ? colors.brand : colors.border,
+                  },
                 ]}
-                numberOfLines={1}
-              >
-                {label}
-              </Text>
+              />
+              <View style={stepStyles.labelRow}>
+                {done ? (
+                  <TickCircle size={13} color={colors.brand} variant="Bold" />
+                ) : (
+                  <View
+                    style={[
+                      stepStyles.stepNumBadge,
+                      {
+                        backgroundColor: active
+                          ? colors.primary
+                          : colors.surfaceMuted,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        stepStyles.stepNumText,
+                        {
+                          color: active
+                            ? colors.primaryForeground
+                            : colors.textMuted,
+                        },
+                      ]}
+                    >
+                      {stepNumber}
+                    </Text>
+                  </View>
+                )}
+                <Text
+                  style={[
+                    stepStyles.label,
+                    {
+                      color: active
+                        ? colors.textPrimary
+                        : done
+                          ? colors.textSecondary
+                          : colors.textMuted,
+                    },
+                    done && stepStyles.labelDone,
+                    active && stepStyles.labelActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {label}
+                </Text>
+              </View>
             </View>
           );
         })}
@@ -230,48 +275,48 @@ export function BookingStepProgress({
 const stepStyles = StyleSheet.create({
   outer: {
     paddingHorizontal: spacing.md,
-    paddingTop: 2,
-    paddingBottom: 12,
+    paddingTop: 4,
+    paddingBottom: 14,
   },
-  track: {
+  barsRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  stepCol: {
+    flex: 1,
+    gap: 7,
+  },
+  barTrack: {
+    height: 3.5,
+    borderRadius: radii.full,
+  },
+  labelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.segmentTrack,
-    borderRadius: radii.full,
-    padding: 3,
-    gap: 2,
+    gap: 5,
   },
-  pill: {
-    flex: 1,
-    flexDirection: 'row',
+  stepNumBadge: {
+    width: 15,
+    height: 15,
+    borderRadius: radii.full,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    paddingVertical: 7,
-    paddingHorizontal: 8,
-    borderRadius: radii.full,
   },
-  pillActive: {
-    backgroundColor: colors.surface,
-    ...shadows.soft,
-  },
-  activeDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.brand,
+  stepNumText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   label: {
-    fontSize: 12.5,
+    flexShrink: 1,
+    fontSize: 12,
     fontWeight: '500',
-    color: colors.textMuted,
   },
   labelDone: {
-    color: colors.textSecondary,
     fontWeight: '600',
   },
   labelActive: {
-    color: colors.textPrimary,
     fontWeight: '700',
   },
 });

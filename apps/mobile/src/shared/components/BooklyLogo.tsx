@@ -1,5 +1,11 @@
 import React, { useId } from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  StyleSheet,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+import { Text } from './Text';
 import Svg, {
   Circle,
   Defs,
@@ -20,11 +26,13 @@ interface BooklyLogoProps {
 }
 
 /**
- * Bespoke Apple-style Bookly App Icon & Brand Mark:
- * - True continuous Apple squircle (superellipse) silhouette
- * - Multi-plane layered depth (obsidian/terracotta base, warm radial glow, top-to-bottom specular glass rim)
- * - Custom sculptural geometric "B" ribbon monogram evoking both an appointment arch and precision shear loops,
- *   crowned by a four-point terracotta atelier spark.
+ * Bespoke Apple HIG / iOS 26-inspired Bookly Brand Emblem ("Precision Crest"):
+ * - Zero text/letters, pure iconic geometric silhouette readable at 24pt–1024pt
+ * - Continuous Apple squircle (superellipse) with multi-plane depth & specular top rim
+ * - Open warm-ivory dial arch (salon mirror & open booking slot) with ghosted precision track
+ * - Interlocking 90° tapered blades poised at 10:15 & 1:30 — uniting precision grooming shears,
+ *   watchmaker appointment hands, and a confirmed checkmark breaking cleanly through the ring
+ * - Machined watchmaker/shear center pivot jewel binding the layered planes
  */
 export function BooklyLogo({
   size = 56,
@@ -35,9 +43,12 @@ export function BooklyLogo({
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const bgGradId = `bkBg_${uid}`;
   const glowGradId = `bkGlow_${uid}`;
+  const bounceGradId = `bkBounce_${uid}`;
   const rimGradId = `bkRim_${uid}`;
-  const markGradId = `bkMark_${uid}`;
-  const sparkGradId = `bkSpark_${uid}`;
+  const ringGradId = `bkRing_${uid}`;
+  const armGradId = `bkArm_${uid}`;
+  const bladeGradId = `bkBlade_${uid}`;
+  const sheenGradId = `bkSheen_${uid}`;
 
   const isTerracotta = variant === 'terracotta';
   const isGlass = variant === 'glass';
@@ -49,68 +60,143 @@ export function BooklyLogo({
         elevated && styles.elevated,
         style,
       ]}
-      accessibilityLabel="Logo Bookly"
+      accessibilityLabel="Biểu tượng Bookly"
       accessibilityRole="image"
     >
       <Svg width={size} height={size} viewBox="0 0 120 120" fill="none">
         <Defs>
-          {/* Base Plane Gradient */}
-          <LinearGradient id={bgGradId} x1="14" y1="8" x2="106" y2="114" gradientUnits="userSpaceOnUse">
+          {/* Layer 1: Base Squircle Plane */}
+          <LinearGradient
+            id={bgGradId}
+            x1="16"
+            y1="6"
+            x2="104"
+            y2="114"
+            gradientUnits="userSpaceOnUse"
+          >
             <Stop
               offset="0%"
               stopColor={
-                isTerracotta ? '#D6653B' : isGlass ? '#FFFFFF' : '#2A2724'
+                isTerracotta ? '#D8663B' : isGlass ? '#FFFFFF' : '#2B2724'
               }
-              stopOpacity={isGlass ? '0.28' : '1'}
+              stopOpacity={isGlass ? '0.24' : '1'}
             />
             <Stop
-              offset="55%"
+              offset="52%"
               stopColor={
-                isTerracotta ? '#A94624' : isGlass ? '#FFFFFF' : '#191715'
+                isTerracotta ? '#AD4824' : isGlass ? '#FFFFFF' : '#181614'
               }
-              stopOpacity={isGlass ? '0.18' : '1'}
+              stopOpacity={isGlass ? '0.16' : '1'}
             />
             <Stop
               offset="100%"
               stopColor={
-                isTerracotta ? '#7C2E14' : isGlass ? '#FFFFFF' : '#100F0E'
+                isTerracotta ? '#7C2E14' : isGlass ? '#FFFFFF' : '#0E0D0C'
               }
-              stopOpacity={isGlass ? '0.10' : '1'}
+              stopOpacity={isGlass ? '0.09' : '1'}
             />
           </LinearGradient>
 
-          {/* Subtle Atmospheric Optical Glow */}
-          <RadialGradient id={glowGradId} cx="28%" cy="22%" r="72%">
+          {/* Upper-Right Warm Copper Optical Glow */}
+          <RadialGradient id={glowGradId} cx="72%" cy="26%" r="68%">
             <Stop
               offset="0%"
-              stopColor={isTerracotta ? '#FFB08E' : '#DC724E'}
-              stopOpacity={isGlass ? '0.26' : isTerracotta ? '0.35' : '0.32'}
+              stopColor={isTerracotta ? '#FFB696' : '#E27349'}
+              stopOpacity={isGlass ? '0.24' : isTerracotta ? '0.32' : '0.34'}
             />
-            <Stop offset="65%" stopColor="#A94624" stopOpacity="0.06" />
+            <Stop offset="52%" stopColor="#AD4B22" stopOpacity="0.10" />
+            <Stop offset="100%" stopColor="#0E0D0C" stopOpacity="0" />
+          </RadialGradient>
+
+          {/* Soft Lower-Left Bounce Light */}
+          <RadialGradient id={bounceGradId} cx="28%" cy="84%" r="55%">
+            <Stop offset="0%" stopColor="#F3EAE2" stopOpacity="0.09" />
             <Stop offset="100%" stopColor="#000000" stopOpacity="0" />
           </RadialGradient>
 
-          {/* Apple Specular Rim Highlight */}
-          <LinearGradient id={rimGradId} x1="60" y1="2" x2="60" y2="118" gradientUnits="userSpaceOnUse">
-            <Stop offset="0%" stopColor="#FFFFFF" stopOpacity={isGlass ? '0.55' : '0.34'} />
-            <Stop offset="45%" stopColor="#FFFFFF" stopOpacity="0.08" />
-            <Stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.03" />
+          {/* Apple iOS 26 Top-Lit Specular Glass Rim */}
+          <LinearGradient
+            id={rimGradId}
+            x1="60"
+            y1="2"
+            x2="60"
+            y2="118"
+            gradientUnits="userSpaceOnUse"
+          >
+            <Stop
+              offset="0%"
+              stopColor="#FFFFFF"
+              stopOpacity={isGlass ? '0.52' : '0.34'}
+            />
+            <Stop offset="42%" stopColor="#FFFFFF" stopOpacity="0.09" />
+            <Stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.04" />
           </LinearGradient>
 
-          {/* Luminous Ivory Foreground Monogram */}
-          <LinearGradient id={markGradId} x1="34" y1="26" x2="88" y2="96" gradientUnits="userSpaceOnUse">
+          {/* Layer 2: Warm Ivory Sculpted Dial Arch */}
+          <LinearGradient
+            id={ringGradId}
+            x1="24"
+            y1="28"
+            x2="90"
+            y2="96"
+            gradientUnits="userSpaceOnUse"
+          >
             <Stop offset="0%" stopColor="#FFFFFF" />
-            <Stop offset="100%" stopColor="#F3E8E1" />
+            <Stop offset="58%" stopColor="#F4ECE5" />
+            <Stop offset="100%" stopColor="#DCD1C7" />
           </LinearGradient>
 
-          {/* Accent Precision Spark */}
-          <LinearGradient id={sparkGradId} x1="68" y1="30" x2="86" y2="48" gradientUnits="userSpaceOnUse">
-            <Stop offset="0%" stopColor={isTerracotta ? '#FFF5EE' : '#F3946E'} />
-            <Stop offset="100%" stopColor={isTerracotta ? '#FFD6C2' : '#C85830'} />
+          {/* Layer 3: Satin Pearl Counter-Blade (10:15 Poise) */}
+          <LinearGradient
+            id={armGradId}
+            x1="42"
+            y1="46"
+            x2="60"
+            y2="64"
+            gradientUnits="userSpaceOnUse"
+          >
+            <Stop offset="0%" stopColor="#FFFFFF" />
+            <Stop offset="100%" stopColor="#E4D9CF" />
+          </LinearGradient>
+
+          {/* Layer 4: Hero Terracotta Copper Glass Blade (1:30 Sweep) */}
+          <LinearGradient
+            id={bladeGradId}
+            x1="94"
+            y1="26"
+            x2="52"
+            y2="68"
+            gradientUnits="userSpaceOnUse"
+          >
+            <Stop
+              offset="0%"
+              stopColor={isTerracotta ? '#FFF5EE' : '#F59870'}
+            />
+            <Stop
+              offset="44%"
+              stopColor={isTerracotta ? '#FFE2D2' : '#D56036'}
+            />
+            <Stop
+              offset="100%"
+              stopColor={isTerracotta ? '#F2B99C' : '#9E3B1A'}
+            />
+          </LinearGradient>
+
+          {/* Top Bevel Specular Catchlight on Hero Blade */}
+          <LinearGradient
+            id={sheenGradId}
+            x1="91"
+            y1="27"
+            x2="58"
+            y2="58"
+            gradientUnits="userSpaceOnUse"
+          >
+            <Stop offset="0%" stopColor="#FFF0E7" stopOpacity="0.78" />
+            <Stop offset="100%" stopColor="#FFF0E7" stopOpacity="0" />
           </LinearGradient>
         </Defs>
 
-        {/* Continuous Apple Squircle (Superellipse) */}
+        {/* Continuous Apple Squircle Silhouette */}
         <Path
           d="M 60 3 C 96 3 117 14 117 60 C 117 106 96 117 60 117 C 24 117 3 106 3 60 C 3 14 24 3 60 3 Z"
           fill={`url(#${bgGradId})`}
@@ -120,29 +206,89 @@ export function BooklyLogo({
           fill={`url(#${glowGradId})`}
         />
         <Path
+          d="M 60 3 C 96 3 117 14 117 60 C 117 106 96 117 60 117 C 24 117 3 106 3 60 C 3 14 24 3 60 3 Z"
+          fill={`url(#${bounceGradId})`}
+        />
+
+        {/* Subtle Frosted Salon Mirror Disc & Ghosted Full Track */}
+        <Circle cx="58" cy="62" r="32" fill="#FFFFFF" fillOpacity={0.032} />
+        <Circle
+          cx="58"
+          cy="62"
+          r="32"
+          stroke="#FFFFFF"
+          strokeOpacity={0.08}
+          strokeWidth="2.2"
+        />
+
+        {/* Open Warm Ivory Dial Arch (268° sweep, open from 12:00 to 3:00) */}
+        <Path
+          d="M 90.0 62.6 A 32 32 0 1 1 57.4 30.0"
+          stroke="#000000"
+          strokeOpacity={0.32}
+          strokeWidth="10.8"
+          strokeLinecap="round"
+          transform="translate(0 2)"
+        />
+        <Path
+          d="M 90.0 62.6 A 32 32 0 1 1 57.4 30.0"
+          stroke={`url(#${ringGradId})`}
+          strokeWidth="10"
+          strokeLinecap="round"
+        />
+
+        {/* Satin Pearl Counter-Blade / Hour Hand (10:15 poise, 90° to hero blade) */}
+        <Path
+          d="M 58 62 L 45.2 49.2"
+          stroke="#000000"
+          strokeOpacity={0.28}
+          strokeWidth="10.2"
+          strokeLinecap="round"
+          transform="translate(0 1.8)"
+        />
+        <Path
+          d="M 58 62 L 45.2 49.2"
+          stroke={`url(#${armGradId})`}
+          strokeWidth="9.2"
+          strokeLinecap="round"
+        />
+
+        {/* Cast Depth Shadow Beneath Hero Terracotta Blade */}
+        <Path
+          d="M 54.0 58.0 Q 71.8 40.4 89.6 25.8 C 92.2 23.6 95.6 26.8 93.4 29.6 Q 78.6 47.4 62.0 66.0 A 5.65 5.65 0 0 1 54.0 58.0 Z"
+          fill="#000000"
+          fillOpacity={0.38}
+          transform="translate(0 2.6)"
+        />
+
+        {/* Hero Foreground Plane: Tapered Terracotta Copper Glass Blade */}
+        <Path
+          d="M 54.0 58.0 Q 71.8 40.4 89.6 25.8 C 92.2 23.6 95.6 26.8 93.4 29.6 Q 78.6 47.4 62.0 66.0 A 5.65 5.65 0 0 1 54.0 58.0 Z"
+          fill={`url(#${bladeGradId})`}
+        />
+        {/* Crisp Top-Edge Bevel Catchlight */}
+        <Path
+          d="M 57.2 57.4 Q 73.2 41.6 89.2 28.0"
+          stroke={`url(#${sheenGradId})`}
+          strokeWidth="1.7"
+          strokeLinecap="round"
+        />
+
+        {/* Machined Center Pivot Jewel */}
+        <Circle
+          cx="58"
+          cy="62"
+          r="5.5"
+          fill={isTerracotta ? '#7C2E14' : '#181614'}
+        />
+        <Circle cx="58" cy="62" r="3.6" fill="#FFF8F3" />
+        <Circle cx="58" cy="62" r="1.6" fill="#C45732" />
+
+        {/* Outer Apple Specular Glass Rim */}
+        <Path
           d="M 60 4 C 95.2 4 116 14.8 116 60 C 116 105.2 95.2 116 60 116 C 24.8 116 4 105.2 4 60 C 4 14.8 24.8 4 60 4 Z"
           stroke={`url(#${rimGradId})`}
           strokeWidth="1.5"
-        />
-
-        {/* Sculptural Vertical Stem + Lower Arch of Bespoke "B" */}
-        <Path
-          d="M 38 30 C 38 27.2 40.2 25 43 25 L 59 25 C 71.5 25 79.5 31.8 79.5 41.8 C 79.5 48.8 75.2 54.2 68.4 56.6 C 77.6 58.6 84 65.8 84 75.4 C 84 87.2 74.6 95 59.8 95 L 43 95 C 40.2 95 38 92.8 38 90 Z M 51.5 36.2 L 51.5 52.6 L 58.6 52.6 C 63.8 52.6 66.8 49.4 66.8 44.4 C 66.8 39.2 63.8 36.2 58.6 36.2 Z M 51.5 63.2 L 51.5 83.6 L 60.4 83.6 C 66.8 83.6 70.6 79.8 70.6 73.4 C 70.6 67 66.8 63.2 60.4 63.2 Z"
-          fill={`url(#${markGradId})`}
-          fillRule="evenodd"
-        />
-
-        {/* Subtle Architectural Cut Accent & Four-Point Atelier Spark */}
-        <Path
-          d="M 85 26 C 85.4 31.2 87.8 33.6 93 34 C 87.8 34.4 85.4 36.8 85 42 C 84.6 36.8 82.2 34.4 77 34 C 82.2 33.6 84.6 31.2 85 26 Z"
-          fill={`url(#${sparkGradId})`}
-        />
-        <Circle
-          cx="85"
-          cy="34"
-          r="2.1"
-          fill={isTerracotta ? '#FFFFFF' : '#FFE4D6'}
-          opacity={0.9}
         />
       </Svg>
     </View>

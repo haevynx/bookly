@@ -25,6 +25,11 @@ interface BookingDraftState {
   selectedSlot: AvailabilitySlot | null;
   idempotencyKey: string;
   startBookingForBranch: (branch: DraftBranchInfo) => void;
+  hydrateDraftForRebook: (params: {
+    branch: DraftBranchInfo;
+    services: PublicBranchServiceItem[];
+    staff: PublicStaffItem | null;
+  }) => void;
   toggleService: (service: PublicBranchServiceItem) => void;
   setSelectedStaff: (staff: PublicStaffItem | null) => void;
   setSelectedDateAndSlot: (date: string, slot: AvailabilitySlot) => void;
@@ -47,6 +52,16 @@ export const useBookingDraftStore = create<BookingDraftState>((set) => ({
       branch,
       selectedServices: [],
       selectedStaff: null,
+      selectedDate: null,
+      selectedSlot: null,
+      idempotencyKey: generateIdempotencyKey(),
+    }),
+
+  hydrateDraftForRebook: ({ branch, services, staff }) =>
+    set({
+      branch,
+      selectedServices: services.slice(0, MAX_BOOKING_SERVICES),
+      selectedStaff: staff,
       selectedDate: null,
       selectedSlot: null,
       idempotencyKey: generateIdempotencyKey(),

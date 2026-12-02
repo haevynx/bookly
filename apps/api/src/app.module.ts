@@ -18,11 +18,17 @@ import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { PlatformRolesGuard } from './modules/auth/guards/platform-roles.guard';
 import { BookingsModule } from './modules/bookings/bookings.module';
 import { BusinessesModule } from './modules/businesses/businesses.module';
+import { FavoritesModule } from './modules/favorites/favorites.module';
+import { LoyaltyModule } from './modules/loyalty/loyalty.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { ReviewsModule } from './modules/reviews/reviews.module';
 import { SchedulesModule } from './modules/schedules/schedules.module';
 import { ServicesModule } from './modules/services/services.module';
 import { StaffModule } from './modules/staff/staff.module';
+import { TelemetryModule } from './modules/telemetry/telemetry.module';
 import { UsersModule } from './modules/users/users.module';
+import { VouchersModule } from './modules/vouchers/vouchers.module';
+import { WaitlistModule } from './modules/waitlist/waitlist.module';
 
 @Module({
   imports: [
@@ -62,6 +68,8 @@ import { UsersModule } from './modules/users/users.module';
                 'req.body.currentPassword',
                 'req.body.newPassword',
                 'req.body.refreshToken',
+                'req.body.otp',
+                'req.body.dataUrl',
               ],
               censor: '[REDACTED]',
             },
@@ -90,6 +98,12 @@ import { UsersModule } from './modules/users/users.module';
     BookingsModule,
     NotificationsModule,
     AnalyticsModule,
+    ReviewsModule,
+    FavoritesModule,
+    VouchersModule,
+    LoyaltyModule,
+    WaitlistModule,
+    TelemetryModule,
   ],
   providers: [
     // Guard execution order: Rate Limit -> JWT Auth -> Platform RBAC -> Tenant Business RBAC

@@ -48,6 +48,20 @@ export enum NotificationType {
   BOOKING_CANCELLED = 'BOOKING_CANCELLED',
   BOOKING_RESCHEDULED = 'BOOKING_RESCHEDULED',
   BOOKING_REMINDER = 'BOOKING_REMINDER',
+  WAITLIST_SLOT_OPENED = 'WAITLIST_SLOT_OPENED',
+}
+
+export enum VoucherDiscountType {
+  PERCENTAGE = 'PERCENTAGE',
+  FIXED_AMOUNT = 'FIXED_AMOUNT',
+}
+
+export enum WaitlistStatus {
+  ACTIVE = 'ACTIVE',
+  NOTIFIED = 'NOTIFIED',
+  BOOKED = 'BOOKED',
+  EXPIRED = 'EXPIRED',
+  CANCELLED = 'CANCELLED',
 }
 
 export interface ResponseMeta {
@@ -171,4 +185,136 @@ export interface BusinessAnalyticsOverview {
     noShowBookings: number;
     completedRevenueAmount: number;
   }>;
+}
+
+export interface ReviewItem {
+  id: string;
+  bookingId: string;
+  businessId: string;
+  branchId: string;
+  branchName?: string;
+  staffId: string;
+  staffName: string;
+  customerId: string;
+  customerName: string;
+  branchRating: number;
+  staffRating: number;
+  comment: string | null;
+  ownerReply: string | null;
+  ownerRepliedAt: string | null;
+  createdAt: string;
+}
+
+export interface BranchReviewsSummary {
+  ratingAvg: number;
+  reviewCount: number;
+  breakdown: Record<1 | 2 | 3 | 4 | 5, number>;
+}
+
+export interface FavoriteBranchItem {
+  branchId: string;
+  branchName: string;
+  branchSlug: string;
+  addressLine: string;
+  district: string;
+  city: string;
+  latitude: number | null;
+  longitude: number | null;
+  ratingAvg: number;
+  reviewCount: number;
+  autoConfirmBookings: boolean;
+  coverUrl: string | null;
+  business: {
+    id: string;
+    name: string;
+    slug: string;
+    category: BusinessCategory;
+    logoUrl: string | null;
+  };
+  favoritedAt: string;
+}
+
+export interface VoucherItem {
+  id: string;
+  businessId: string;
+  branchId: string | null;
+  code: string;
+  title: string;
+  description: string | null;
+  discountType: VoucherDiscountType;
+  discountValue: number;
+  maxDiscountAmount: number | null;
+  minOrderAmount: number;
+  usageLimit: number | null;
+  usedCount: number;
+  startsAt: string;
+  expiresAt: string;
+  isActive: boolean;
+}
+
+export interface VoucherValidationResult {
+  valid: boolean;
+  voucher: VoucherItem;
+  subtotalAmount: number;
+  discountAmount: number;
+  finalAmount: number;
+}
+
+export interface LoyaltyAccountSummary {
+  id: string;
+  businessId: string;
+  businessName: string;
+  businessLogoUrl: string | null;
+  stampsCount: number;
+  stampsTarget: number;
+  lifetimeStamps: number;
+  pointsBalance: number;
+  canRedeemReward: boolean;
+  recentTransactions: Array<{
+    id: string;
+    stampsDelta: number;
+    pointsDelta: number;
+    reason: string;
+    createdAt: string;
+  }>;
+}
+
+export interface WaitlistEntryItem {
+  id: string;
+  branchId: string;
+  branchName: string;
+  businessName: string;
+  staffId: string | null;
+  staffName: string | null;
+  preferredDate: string;
+  preferredStartTime: string | null;
+  serviceIds: string[];
+  status: WaitlistStatus;
+  notifiedAt: string | null;
+  createdAt: string;
+}
+
+export interface StaffPortfolioImageItem {
+  id: string;
+  staffId: string;
+  url: string;
+  caption: string | null;
+  sortOrder: number;
+  createdAt: string;
+}
+
+export type DevicePlatform = 'IOS' | 'ANDROID' | 'WEB';
+
+export interface ForgotPasswordResponse {
+  message: string;
+  expiresInMinutes: number;
+}
+
+export interface DeviceTokenItem {
+  id: string;
+  platform: DevicePlatform;
+  deviceName: string | null;
+  appVersion: string | null;
+  isActive: boolean;
+  lastSeenAt: string;
 }

@@ -11,6 +11,7 @@ import {
   CreditCard,
   MagnifyingGlass,
   Play,
+  QrCode,
   Scissors,
   Table,
   User,
@@ -64,6 +65,20 @@ export function BookingsPage({ businessId }: { businessId: string }) {
     booking: AdminBookingItem;
   } | null>(null);
   const [reasonText, setReasonText] = useState('');
+  const [checkInOpen, setCheckInOpen] = useState(false);
+  const [checkInCode, setCheckInCode] = useState('');
+
+  const checkInMutation = useMutation({
+    mutationFn: (code: string) => adminApi.checkInBooking(businessId, code),
+    onSuccess: (updated) => {
+      refreshAll(updated);
+      setCheckInOpen(false);
+      setCheckInCode('');
+      setSelectedBooking(updated);
+      toast.success(`Đã check-in thành công (${updated.bookingCode})`);
+    },
+    onError: (err) => toast.error(err.message),
+  });
 
   const bookingsQuery = useQuery({
     queryKey: ['admin-bookings', businessId, statusFilter, search],
@@ -253,6 +268,18 @@ export function BookingsPage({ businessId }: { businessId: string }) {
               className="h-9.5 w-60 pl-9 text-xs"
             />
           </div>
+
+          <Button
+            variant="brand"
+            size="md"
+            onClick={() => {
+              setCheckInCode('');
+              setCheckInOpen(true);
+            }}
+          >
+            <QrCode size={16} weight="bold" />
+            Check-in QR
+          </Button>
 
           <Button
             variant="secondary"
@@ -817,6 +844,44 @@ export function BookingsPage({ businessId }: { businessId: string }) {
               }}
             >
               {actionMutation.isPending ? 'Đang xử lý...' : 'Xác nhận'}
+            </Button>
+          </div>
+        </div>
+      </DialogModal>
+
+      <DialogModal
+        open={checkInOpen}
+        onOpenChange={setCheckInOpen}
+        title="Check-in QR tại quầy lễ tân"
+        description="Quét mã QR trên vé Bookly của khách hoặc nhập mã đặt lịch (VD: BK-261130-A1B2) để chuyển nhanh sang Đang phục vụ."
+      >
+        <div className="space-y-4">
+          <div>
+            <label
+              htmlFor="checkin-code-input"
+              className="mb-1.5 block text-xs font-bold text-atelier-text"
+            >
+              Mã đặt lịch (Booking Code)
+            </label>
+            <Input
+              id="checkin-code-input"
+              placeholder="BK-261130-XXXX"
+              value={checkInCode}
+              onChange={(e) => setCheckInCode(e.target.value.toUpperCase())}
+              autoFocus
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCheckInOpen(false)}>
+              Hủy
+            </Button>
+            <Button
+              variant="brand"
+              disabled={checkInCode.trim().length < 4 || checkInMutation.isPending}
+              onClick={() => checkInMutation.mutate(checkInCode.trim())}
+            >
+              <QrCode size={16} weight="bold" />
+              {checkInMutation.isPending ? 'Đang check-in...' : 'Xác nhận Check-in'}
             </Button>
           </div>
         </div>

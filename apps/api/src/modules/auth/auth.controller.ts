@@ -15,15 +15,17 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { AuthResponseData } from '@bookly/shared-types';
+import type { AuthResponseData, ForgotPasswordResponse } from '@bookly/shared-types';
 import type { Request } from 'express';
 import { AuthService, type SessionClientMeta } from './auth.service';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { Public } from './decorators/public.decorator';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { LogoutDto } from './dto/logout.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import type { AuthenticatedUser } from './types/authenticated-user.type';
 
 @ApiTags('Auth')
@@ -69,6 +71,32 @@ export class AuthController {
     @Req() req: Request,
   ): Promise<AuthResponseData> {
     return this.authService.refresh(dto, this.extractClientMeta(req));
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Request a 6-digit password reset OTP via email' })
+  @ApiOkResponse({ description: 'Password reset OTP issued if email exists' })
+  async forgotPassword(
+    @Body() dto: ForgotPasswordDto,
+  ): Promise<ForgotPasswordResponse> {
+    return this.authService.forgotPassword(dto);
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Reset password using email + 6-digit OTP and revoke old sessions',
+  })
+  @ApiOkResponse({ description: 'Password reset successfully' })
+  async resetPassword(
+    @Body() dto: ResetPasswordDto,
+  ): Promise<{ message: string }> {
+    return this.authService.resetPassword(dto);
   }
 
   @Post('logout')

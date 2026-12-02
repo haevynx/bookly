@@ -1,9 +1,13 @@
 import {
+  BookingStatus,
   BusinessCategory,
   BusinessMemberRole,
   BusinessStatus,
+  PaymentMethod,
+  PaymentStatus,
   PlatformRole,
   PrismaClient,
+  VoucherDiscountType,
 } from '@prisma/client';
 import * as argon2 from 'argon2';
 
@@ -161,12 +165,19 @@ async function main() {
         ward: 'Phường Bến Thành',
         district: 'Quận 1',
         city: 'TP. Hồ Chí Minh',
+        latitude: 10.7731,
+        longitude: 106.7009,
         timezone: 'Asia/Ho_Chi_Minh',
         currency: 'VND',
         slotIntervalMinutes: 15,
         defaultBufferMinutes: 5,
         autoConfirmBookings: true,
       },
+    });
+  } else if (branchQ1.latitude === null || branchQ1.longitude === null) {
+    branchQ1 = await prisma.branch.update({
+      where: { id: branchQ1.id },
+      data: { latitude: 10.7731, longitude: 106.7009 },
     });
   }
 
@@ -184,12 +195,19 @@ async function main() {
         ward: 'Phường Tân Hưng',
         district: 'Quận 7',
         city: 'TP. Hồ Chí Minh',
+        latitude: 10.7396,
+        longitude: 106.7042,
         timezone: 'Asia/Ho_Chi_Minh',
         currency: 'VND',
         slotIntervalMinutes: 15,
         defaultBufferMinutes: 0,
         autoConfirmBookings: false,
       },
+    });
+  } else if (branchQ7.latitude === null || branchQ7.longitude === null) {
+    branchQ7 = await prisma.branch.update({
+      where: { id: branchQ7.id },
+      data: { latitude: 10.7396, longitude: 106.7042 },
     });
   }
 
@@ -455,11 +473,18 @@ async function main() {
         addressLine: '88 Điện Biên Phủ',
         district: 'Quận Bình Thạnh',
         city: 'TP. Hồ Chí Minh',
+        latitude: 10.7997,
+        longitude: 106.7124,
         timezone: 'Asia/Ho_Chi_Minh',
         currency: 'VND',
         slotIntervalMinutes: 30,
         defaultBufferMinutes: 10,
       },
+    });
+  } else if (salonBranch.latitude === null || salonBranch.longitude === null) {
+    salonBranch = await prisma.branch.update({
+      where: { id: salonBranch.id },
+      data: { latitude: 10.7997, longitude: 106.7124 },
     });
   }
 
@@ -518,6 +543,364 @@ async function main() {
       create: { staffId: stylistLinh.id, serviceId: svc.id },
       update: {},
     });
+  }
+
+  // 3. Seed realistic past COMPLETED bookings + Verified Reviews & Favorites (Wave 1)
+  const customer2 = await ensureUser({
+    email: 'minh.anh@bookly.vn',
+    password: 'Customer1234!',
+    fullName: 'Phạm Minh Anh',
+    phone: '0908887766',
+  });
+
+  const ensureCompletedBookingWithReview = async (params: {
+    bookingCode: string;
+    businessId: string;
+    branchId: string;
+    staffId: string;
+    customerId: string;
+    service: { id: string; name: string; durationMinutes: number; priceAmount: number };
+    daysAgo: number;
+    branchRating: number;
+    staffRating: number;
+    comment: string;
+    ownerReply?: string;
+  }) => {
+    let booking = await prisma.booking.findUnique({
+      where: { bookingCode: params.bookingCode },
+    });
+
+    if (!booking) {
+      const startAt = new Date(
+        Date.now() - params.daysAgo * 24 * 60 * 60 * 1000,
+      );
+      startAt.setUTCHours(3, 0, 0, 0); // 10:00 ICT
+      const endAt = new Date(
+        startAt.getTime() + params.service.durationMinutes * 60_000,
+      );
+      booking = await prisma.booking.create({
+        data: {
+          bookingCode: params.bookingCode,
+          businessId: params.businessId,
+          branchId: params.branchId,
+          customerId: params.customerId,
+          staffId: params.staffId,
+          status: BookingStatus.COMPLETED,
+          startAt,
+          endAt,
+          occupiedEndAt: endAt,
+          totalDurationMinutes: params.service.durationMinutes,
+          bufferAfterMinutes: 0,
+          totalPriceAmount: params.service.priceAmount,
+          currency: 'VND',
+          paymentMethod: PaymentMethod.PAY_AT_STORE,
+          paymentStatus: PaymentStatus.PAID,
+          items: {
+            create: [
+              {
+                serviceId: params.service.id,
+                serviceNameSnapshot: params.service.name,
+                durationMinutesSnapshot: params.service.durationMinutes,
+                unitPriceSnapshot: params.service.priceAmount,
+                sortOrder: 0,
+              },
+            ],
+          },
+          statusHistories: {
+            create: [
+              {
+                fromStatus: null,
+                toStatus: BookingStatus.CONFIRMED,
+                changedBy: params.customerId,
+                reason: 'Seeded historical booking',
+              },
+              {
+                fromStatus: BookingStatus.CONFIRMED,
+                toStatus: BookingStatus.COMPLETED,
+                changedBy: params.customerId,
+                reason: 'Completed at store',
+              },
+            ],
+          },
+        },
+      });
+    }
+
+    const existingReview = await prisma.review.findUnique({
+      where: { bookingId: booking.id },
+    });
+    if (!existingReview) {
+      await prisma.review.create({
+        data: {
+          bookingId: booking.id,
+          businessId: params.businessId,
+          branchId: params.branchId,
+          staffId: params.staffId,
+          customerId: params.customerId,
+          branchRating: params.branchRating,
+          staffRating: params.staffRating,
+          comment: params.comment,
+          ownerReply: params.ownerReply ?? null,
+          ownerRepliedAt: params.ownerReply ? new Date() : null,
+        },
+      });
+    }
+  };
+
+  await ensureCompletedBookingWithReview({
+    bookingCode: 'BK-SEED-Q101',
+    businessId: barberBiz.id,
+    branchId: branchQ1.id,
+    staffId: masterTuan.id,
+    customerId: customer.id,
+    service: {
+      id: svcSkinFade.id,
+      name: svcSkinFade.name,
+      durationMinutes: 30,
+      priceAmount: 180_000,
+    },
+    daysAgo: 9,
+    branchRating: 5,
+    staffRating: 5,
+    comment:
+      'Anh Tuấn cắt Skin Fade rất sắc nét, tư vấn form hợp khuôn mặt. Không gian tiệm sạch sẽ, đúng giờ đặt trên Bookly.',
+    ownerReply:
+      'Cảm ơn anh Nam đã tin tưởng Classic Saigon Q1! Hẹn gặp lại anh trong lần cắt tiếp theo nhé.',
+  });
+
+  await ensureCompletedBookingWithReview({
+    bookingCode: 'BK-SEED-Q102',
+    businessId: barberBiz.id,
+    branchId: branchQ1.id,
+    staffId: seniorHuy.id,
+    customerId: customer2.id,
+    service: {
+      id: svcClassicCut.id,
+      name: svcClassicCut.name,
+      durationMinutes: 30,
+      priceAmount: 100_000,
+    },
+    daysAgo: 5,
+    branchRating: 5,
+    staffRating: 4,
+    comment: 'Cắt gọn đẹp, gội đầu thư giãn rất thoải mái.',
+  });
+
+  await ensureCompletedBookingWithReview({
+    bookingCode: 'BK-SEED-LM01',
+    businessId: salonBiz.id,
+    branchId: salonBranch.id,
+    staffId: stylistLinh.id,
+    customerId: customer2.id,
+    service: {
+      id: svcFemaleCut.id,
+      name: svcFemaleCut.name,
+      durationMinutes: 45,
+      priceAmount: 250_000,
+    },
+    daysAgo: 4,
+    branchRating: 5,
+    staffRating: 5,
+    comment:
+      'Stylist Khánh Linh cắt layer cực bay, sấy tạo kiểu đẹp tự nhiên. Chắc chắn sẽ quay lại nhuộm tuần tới!',
+    ownerReply: 'Cảm ơn Minh Anh rất nhiều, Lumi Hair luôn sẵn sàng đón bạn!',
+  });
+
+  // Sync denormalized ratings for seeded entities
+  for (const branchId of [branchQ1.id, branchQ7.id, salonBranch.id]) {
+    const agg = await prisma.review.aggregate({
+      where: { branchId },
+      _avg: { branchRating: true },
+      _count: { id: true },
+    });
+    await prisma.branch.update({
+      where: { id: branchId },
+      data: {
+        ratingAvg: agg._avg.branchRating ?? 0,
+        reviewCount: agg._count.id,
+      },
+    });
+  }
+
+  for (const businessId of [barberBiz.id, salonBiz.id]) {
+    const agg = await prisma.review.aggregate({
+      where: { businessId },
+      _avg: { branchRating: true },
+      _count: { id: true },
+    });
+    await prisma.business.update({
+      where: { id: businessId },
+      data: {
+        ratingAvg: agg._avg.branchRating ?? 0,
+        reviewCount: agg._count.id,
+      },
+    });
+  }
+
+  for (const staffId of [
+    masterTuan.id,
+    seniorHuy.id,
+    juniorKhang.id,
+    stylistLinh.id,
+  ]) {
+    const agg = await prisma.review.aggregate({
+      where: { staffId },
+      _avg: { staffRating: true },
+      _count: { id: true },
+    });
+    await prisma.staff.update({
+      where: { id: staffId },
+      data: {
+        ratingAvg: agg._avg.staffRating ?? 0,
+        reviewCount: agg._count.id,
+      },
+    });
+  }
+
+  await prisma.favoriteBranch.upsert({
+    where: {
+      userId_branchId: { userId: customer.id, branchId: branchQ1.id },
+    },
+    create: { userId: customer.id, branchId: branchQ1.id },
+    update: {},
+  });
+
+  // 4. Seed Vouchers, Loyalty Account & Stylist Portfolio Images (Waves 2 & 3)
+  const voucherStart = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const voucherEnd = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
+
+  await prisma.voucher.upsert({
+    where: {
+      businessId_code: { businessId: barberBiz.id, code: 'WELCOME20' },
+    },
+    create: {
+      businessId: barberBiz.id,
+      code: 'WELCOME20',
+      title: 'Giảm 20% trải nghiệm đầu tiên',
+      description: 'Giảm 20% tối đa 50.000đ cho đơn từ 100.000đ tại Classic Saigon.',
+      discountType: VoucherDiscountType.PERCENTAGE,
+      discountValue: 20,
+      maxDiscountAmount: 50_000,
+      minOrderAmount: 100_000,
+      usageLimit: 100,
+      startsAt: voucherStart,
+      expiresAt: voucherEnd,
+      isActive: true,
+    },
+    update: { isActive: true, expiresAt: voucherEnd },
+  });
+
+  await prisma.voucher.upsert({
+    where: {
+      businessId_code: { businessId: barberBiz.id, code: 'FADE30K' },
+    },
+    create: {
+      businessId: barberBiz.id,
+      branchId: branchQ1.id,
+      code: 'FADE30K',
+      title: 'Ưu đãi Quận 1 — Giảm 30.000đ',
+      description: 'Áp dụng riêng cho chi nhánh Quận 1 với hóa đơn từ 150.000đ.',
+      discountType: VoucherDiscountType.FIXED_AMOUNT,
+      discountValue: 30_000,
+      minOrderAmount: 150_000,
+      usageLimit: 50,
+      startsAt: voucherStart,
+      expiresAt: voucherEnd,
+      isActive: true,
+    },
+    update: { isActive: true, expiresAt: voucherEnd },
+  });
+
+  await prisma.voucher.upsert({
+    where: {
+      businessId_code: { businessId: salonBiz.id, code: 'LUMI100K' },
+    },
+    create: {
+      businessId: salonBiz.id,
+      code: 'LUMI100K',
+      title: 'Giảm 100.000đ dịch vụ hóa chất',
+      description: 'Áp dụng cho hóa đơn từ 400.000đ tại Lumi Hair Studio.',
+      discountType: VoucherDiscountType.FIXED_AMOUNT,
+      discountValue: 100_000,
+      minOrderAmount: 400_000,
+      usageLimit: 50,
+      startsAt: voucherStart,
+      expiresAt: voucherEnd,
+      isActive: true,
+    },
+    update: { isActive: true, expiresAt: voucherEnd },
+  });
+
+  const existingLoyalty = await prisma.loyaltyAccount.findUnique({
+    where: {
+      userId_businessId: { userId: customer.id, businessId: barberBiz.id },
+    },
+  });
+  if (!existingLoyalty) {
+    await prisma.loyaltyAccount.create({
+      data: {
+        userId: customer.id,
+        businessId: barberBiz.id,
+        stampsCount: 3,
+        lifetimeStamps: 3,
+        pointsBalance: 45,
+        transactions: {
+          create: [
+            {
+              stampsDelta: 1,
+              pointsDelta: 18,
+              reason: 'Hoàn tất lịch hẹn BK-SEED-Q101 tại Classic Saigon — Quận 1',
+            },
+            {
+              stampsDelta: 2,
+              pointsDelta: 27,
+              reason: 'Tích tem khách hàng thân thiết trước đó',
+            },
+          ],
+        },
+      },
+    });
+  }
+
+  const portfolioSeed: Array<{
+    staffId: string;
+    url: string;
+    caption: string;
+    sortOrder: number;
+  }> = [
+    {
+      staffId: masterTuan.id,
+      url: 'https://images.unsplash.com/photo-1621605815971-fbc98d665033?w=600&q=80',
+      caption: 'Mid Skin Fade & Textured Crop',
+      sortOrder: 0,
+    },
+    {
+      staffId: masterTuan.id,
+      url: 'https://images.unsplash.com/photo-1599351431202-1e0f0137899a?w=600&q=80',
+      caption: 'Classic Side Part Pompadour',
+      sortOrder: 1,
+    },
+    {
+      staffId: seniorHuy.id,
+      url: 'https://images.unsplash.com/photo-1503951914875-452162b0f3f1?w=600&q=80',
+      caption: 'Taper Fade tự nhiên công sở',
+      sortOrder: 0,
+    },
+    {
+      staffId: stylistLinh.id,
+      url: 'https://images.unsplash.com/photo-1562322140-8baeececf3df?w=600&q=80',
+      caption: 'Layer sóng lơi Hàn Quốc',
+      sortOrder: 0,
+    },
+  ];
+
+  for (const img of portfolioSeed) {
+    const exists = await prisma.staffPortfolioImage.findFirst({
+      where: { staffId: img.staffId, url: img.url },
+    });
+    if (!exists) {
+      await prisma.staffPortfolioImage.create({ data: img });
+    }
   }
 
   console.log('Seed completed successfully:', {

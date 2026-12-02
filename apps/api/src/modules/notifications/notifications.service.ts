@@ -1,13 +1,23 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import type { NotificationItem, NotificationType } from '@bookly/shared-types';
+import type {
+  DevicePlatform,
+  DeviceTokenItem,
+  NotificationItem,
+  NotificationType,
+} from '@bookly/shared-types';
 import type { PaginatedResult } from '../../common/interceptors/response-transform.interceptor';
 import { PrismaService } from '../../database/prisma.service';
 import { ListNotificationsQueryDto } from './dto/list-notifications-query.dto';
+import { RegisterDeviceTokenDto } from './dto/register-device-token.dto';
+import { PushDispatcherService } from './push-dispatcher.service';
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly pushDispatcher: PushDispatcherService,
+  ) {}
 
   async listMyNotifications(
     userId: string,
@@ -104,6 +114,63 @@ export class NotificationsService {
         data: (payload.data ?? undefined) as Prisma.InputJsonValue | undefined,
       })),
     });
+
+    // Fire-and-forget remote push dispatch (resilient even when FCM is unconfigured)
+    void this.pushDispatcher.sendToUsers(uniqueUserIds, {
+      title: payload.title,
+      body: payload.body,
+      data: {
+        type: payload.type,
+        ...(payload.data ?? {}),
+      },
+    });
+  }
+
+  async registerDeviceToken(
+    userId: string,
+    dto: RegisterDeviceTokenDto,
+  ): Promise<DeviceTokenItem> {
+    const now = new Date();
+    const record = await this.prisma.deviceToken.upsert({
+      where: { token: dto.token },
+      create: {
+        userId,
+        platform: dto.platform,
+        token: dto.token,
+        deviceName: dto.deviceName ?? null,
+        appVersion: dto.appVersion ?? null,
+        isActive: true,
+        lastSeenAt: now,
+      },
+      update: {
+        userId,
+        platform: dto.platform,
+        deviceName: dto.deviceName ?? null,
+        appVersion: dto.appVersion ?? null,
+        isActive: true,
+        lastSeenAt: now,
+      },
+    });
+
+    return {
+      id: record.id,
+      platform: record.platform as DevicePlatform,
+      deviceName: record.deviceName,
+      appVersion: record.appVersion,
+      isActive: record.isActive,
+      lastSeenAt: record.lastSeenAt.toISOString(),
+    };
+  }
+
+  async unregisterDeviceToken(
+    userId: string,
+    token: string,
+  ): Promise<{ deactivatedCount: number }> {
+    const res = await this.prisma.deviceToken.updateMany({
+      where: { userId, token, isActive: true },
+      data: { isActive: false },
+    });
+    return { deactivatedCount: res.count };
   }
 
   private serialize(row: {

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -7,15 +8,21 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
-import type { AuthResponseData, PlatformRole } from '@bookly/shared-types';
+import type {
+  AuthResponseData,
+  ForgotPasswordResponse,
+  PlatformRole,
+} from '@bookly/shared-types';
 import * as argon2 from 'argon2';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type { AppEnv } from '../../config/env.validation';
 import { PrismaService } from '../../database/prisma.service';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { LogoutDto } from './dto/logout.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import type { JwtAccessPayload } from './types/authenticated-user.type';
 import { serializeUserProfile } from './utils/user-serializer';
 
@@ -375,6 +382,151 @@ export class AuthService {
     return argon2.hash(plainPassword, {
       type: argon2.argon2id,
     });
+  }
+
+  async forgotPassword(dto: ForgotPasswordDto): Promise<ForgotPasswordResponse> {
+    const expiresInMinutes = 15;
+    const genericResponse: ForgotPasswordResponse = {
+      message:
+        'If an account exists for this email, a 6-digit verification code has been issued.',
+      expiresInMinutes,
+    };
+
+    const user = await this.prisma.user.findFirst({
+      where: {
+        email: dto.email,
+        deletedAt: null,
+        isActive: true,
+      },
+      select: { id: true, email: true },
+    });
+
+    if (!user) {
+      return genericResponse;
+    }
+
+    const otp = String(randomInt(100_000, 1_000_000));
+    const codeHash = this.hashRefreshToken(`otp:${user.id}:${otp}`);
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + expiresInMinutes * 60 * 1000);
+
+    await this.prisma.$transaction([
+      this.prisma.passwordResetToken.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: now },
+      }),
+      this.prisma.passwordResetToken.create({
+        data: {
+          userId: user.id,
+          codeHash,
+          expiresAt,
+        },
+      }),
+    ]);
+
+    const nodeEnv = this.configService.get('NODE_ENV', { infer: true });
+    if (nodeEnv !== 'production') {
+      this.logger.log(
+        `[PasswordReset] Issued 6-digit OTP for ${user.email}: ${otp} (expires in ${expiresInMinutes}m)`,
+      );
+    } else {
+      this.logger.log(
+        `[PasswordReset] Issued password reset OTP for user ${user.id}`,
+      );
+    }
+
+    return genericResponse;
+  }
+
+  async resetPassword(dto: ResetPasswordDto): Promise<{ message: string }> {
+    const user = await this.prisma.user.findFirst({
+      where: {
+        email: dto.email,
+        deletedAt: null,
+        isActive: true,
+      },
+      select: { id: true },
+    });
+
+    if (!user) {
+      throw new BadRequestException({
+        code: 'INVALID_OR_EXPIRED_OTP',
+        message: 'Verification code is invalid or has expired',
+      });
+    }
+
+    const now = new Date();
+    const tokenRecord = await this.prisma.passwordResetToken.findFirst({
+      where: {
+        userId: user.id,
+        usedAt: null,
+        expiresAt: { gt: now },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (!tokenRecord) {
+      throw new BadRequestException({
+        code: 'INVALID_OR_EXPIRED_OTP',
+        message: 'Verification code is invalid or has expired',
+      });
+    }
+
+    const MAX_OTP_ATTEMPTS = 5;
+    if (tokenRecord.attempts >= MAX_OTP_ATTEMPTS) {
+      await this.prisma.passwordResetToken.update({
+        where: { id: tokenRecord.id },
+        data: { usedAt: now },
+      });
+      throw new BadRequestException({
+        code: 'OTP_MAX_ATTEMPTS_EXCEEDED',
+        message: 'Too many invalid verification attempts. Please request a new code.',
+      });
+    }
+
+    const candidateHash = this.hashRefreshToken(`otp:${user.id}:${dto.otp}`);
+    if (candidateHash !== tokenRecord.codeHash) {
+      const nextAttempts = tokenRecord.attempts + 1;
+      await this.prisma.passwordResetToken.update({
+        where: { id: tokenRecord.id },
+        data: {
+          attempts: nextAttempts,
+          ...(nextAttempts >= MAX_OTP_ATTEMPTS ? { usedAt: now } : {}),
+        },
+      });
+      throw new BadRequestException({
+        code:
+          nextAttempts >= MAX_OTP_ATTEMPTS
+            ? 'OTP_MAX_ATTEMPTS_EXCEEDED'
+            : 'INVALID_OR_EXPIRED_OTP',
+        message:
+          nextAttempts >= MAX_OTP_ATTEMPTS
+            ? 'Too many invalid verification attempts. Please request a new code.'
+            : 'Verification code is invalid or has expired',
+      });
+    }
+
+    const newPasswordHash = await this.hashPassword(dto.newPassword);
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash: newPasswordHash },
+      }),
+      this.prisma.passwordResetToken.update({
+        where: { id: tokenRecord.id },
+        data: { usedAt: now },
+      }),
+      this.prisma.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: now },
+      }),
+    ]);
+
+    return {
+      message:
+        'Password has been reset successfully. Please sign in with your new password.',
+    };
   }
 
   async verifyPassword(

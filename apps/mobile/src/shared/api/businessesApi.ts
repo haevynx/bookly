@@ -31,6 +31,9 @@ export const businessesApi = {
     category?: BusinessCategory;
     city?: string;
     district?: string;
+    lat?: number;
+    lng?: number;
+    sortBy?: 'createdAt' | 'name' | 'rating' | 'nearest';
     page?: number;
     limit?: number;
   }) {
@@ -39,6 +42,9 @@ export const businessesApi = {
       category: params?.category,
       city: params?.city,
       district: params?.district,
+      lat: params?.lat,
+      lng: params?.lng,
+      sortBy: params?.sortBy,
       page: params?.page ?? 1,
       limit: params?.limit ?? 20,
     });

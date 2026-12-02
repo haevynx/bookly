@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   RefreshControl,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
+import { Text } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -15,6 +16,7 @@ import {
   Calendar,
   Clock,
   LoginCurve,
+  Refresh2,
   Scissor,
 } from 'iconsax-react-nativejs';
 import type { RootStackParamList } from '../../navigation/types';
@@ -34,10 +36,12 @@ import {
   SegmentedControl,
   StatusBadge,
 } from '../../shared/components/ui';
+import { useI18n } from '../../shared/i18n';
 import { useAuthStore } from '../../shared/store/useAuthStore';
+import { useTheme } from '../../shared/theme/ThemeProvider';
 import {
-  colors,
   HAIRLINE,
+  radii,
   spacing,
   TAB_BAR_BOTTOM_INSET,
 } from '../../shared/theme/tokens';
@@ -45,17 +49,31 @@ import {
   formatIsoDateTime,
   getBookingStatusMeta,
 } from '../../shared/utils/format';
-
-const APPOINTMENT_SCOPES = [
-  { key: 'upcoming' as const, label: 'Sắp tới' },
-  { key: 'past' as const, label: 'Lịch sử' },
-];
+import { canRebookBooking, rebookFromBooking } from '../../shared/utils/rebook';
 
 export function MyAppointmentsScreen(): React.JSX.Element {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { colors } = useTheme();
+  const { t } = useI18n();
   const authStatus = useAuthStore((s) => s.status);
   const [scope, setScope] = useState<'upcoming' | 'past'>('upcoming');
+  const [rebookingId, setRebookingId] = useState<string | null>(null);
+
+  const handleRebook = async (booking: BookingDetailItem) => {
+    if (rebookingId) return;
+    setRebookingId(booking.id);
+    try {
+      await rebookFromBooking(booking, navigation);
+    } finally {
+      setRebookingId(null);
+    }
+  };
+
+  const appointmentScopes = [
+    { key: 'upcoming' as const, label: t.appointments.upcoming },
+    { key: 'past' as const, label: t.appointments.past },
+  ];
 
   const query = useQuery({
     queryKey: ['myBookings', scope],
@@ -82,7 +100,9 @@ export function MyAppointmentsScreen(): React.JSX.Element {
         >
           <Card style={styles.card}>
             <View style={styles.cardTop}>
-              <Text style={styles.code}>{item.bookingCode}</Text>
+              <Text style={[styles.code, { color: colors.brand }]}>
+                {item.bookingCode}
+              </Text>
               <StatusBadge
                 label={statusMeta.label}
                 color={statusMeta.color}
@@ -90,26 +110,73 @@ export function MyAppointmentsScreen(): React.JSX.Element {
               />
             </View>
 
-            <Text style={styles.branchName}>{item.branch.name}</Text>
+            <Text style={[styles.branchName, { color: colors.textPrimary }]}>
+              {item.branch.name}
+            </Text>
 
             <View style={styles.detailRow}>
               <Clock size={14} color={colors.brand} variant="Bulk" />
-              <Text style={styles.time}>{formatIsoDateTime(item.startAt)}</Text>
+              <Text style={[styles.time, { color: colors.textPrimary }]}>
+                {formatIsoDateTime(item.startAt)}
+              </Text>
             </View>
 
             <View style={styles.detailRow}>
               <Scissor size={14} color={colors.textMuted} variant="Linear" />
-              <Text style={styles.meta} numberOfLines={1}>
-                Thợ: {item.staff.displayName} ·{' '}
+              <Text
+                style={[styles.meta, { color: colors.textSecondary }]}
+                numberOfLines={1}
+              >
+                {item.staff.displayName} ·{' '}
                 {item.items.map((i) => i.serviceName).join(', ')}
               </Text>
             </View>
 
-            <View style={styles.cardFooter}>
+            <View
+              style={[
+                styles.cardFooter,
+                { borderTopColor: colors.separator },
+              ]}
+            >
               <PriceDisplay amount={item.totalPriceAmount} />
-              <View style={styles.detailCta}>
-                <Text style={styles.detailCtaText}>Chi tiết</Text>
-                <ArrowRight2 size={14} color={colors.brand} variant="Linear" />
+              <View style={styles.footerActions}>
+                {canRebookBooking(item.status) ? (
+                  <AnimatedPressable
+                    onPress={() => {
+                      void handleRebook(item);
+                    }}
+                    disabled={rebookingId !== null}
+                    style={[
+                      styles.rebookChip,
+                      { backgroundColor: colors.brandSurface },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t.appointments.rebook} ${item.branch.name}`}
+                  >
+                    {rebookingId === item.id ? (
+                      <ActivityIndicator size="small" color={colors.brand} />
+                    ) : (
+                      <>
+                        <Refresh2
+                          size={13}
+                          color={colors.brand}
+                          variant="Linear"
+                        />
+                        <Text
+                          style={[styles.rebookChipText, { color: colors.brand }]}
+                        >
+                          {t.appointments.rebook}
+                        </Text>
+                      </>
+                    )}
+                  </AnimatedPressable>
+                ) : null}
+                <View style={styles.detailCta}>
+                  <Text style={[styles.detailCtaText, { color: colors.brand }]}>
+                    {t.appointments.detail}
+                  </Text>
+                  <ArrowRight2 size={14} color={colors.brand} variant="Linear" />
+                </View>
               </View>
             </View>
           </Card>
@@ -119,10 +186,13 @@ export function MyAppointmentsScreen(): React.JSX.Element {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+      edges={['top']}
+    >
       <LargeTitleHeader
-        title="Lịch hẹn"
-        subtitle="Theo dõi lịch sắp tới và lịch sử sử dụng dịch vụ"
+        title={t.appointments.title}
+        subtitle={t.appointments.subtitle}
       />
 
       {authStatus !== 'authenticated' ? (
@@ -132,9 +202,9 @@ export function MyAppointmentsScreen(): React.JSX.Element {
               icon={
                 <LoginCurve size={26} color={colors.brand} variant="Bulk" />
               }
-              title="Đăng nhập để xem lịch hẹn"
-              description="Các lịch hẹn sắp tới và lịch sử cắt tóc của bạn sẽ hiển thị tại đây."
-              actionLabel="Đăng nhập ngay"
+              title={t.appointments.guestTitle}
+              description={t.appointments.guestDesc}
+              actionLabel={t.appointments.loginNow}
               onAction={() => navigation.navigate('Login')}
             />
           </Card>
@@ -143,7 +213,7 @@ export function MyAppointmentsScreen(): React.JSX.Element {
         <>
           <View style={styles.segmentWrap}>
             <SegmentedControl
-              options={APPOINTMENT_SCOPES}
+              options={appointmentScopes}
               value={scope}
               onChange={setScope}
             />
@@ -183,10 +253,10 @@ export function MyAppointmentsScreen(): React.JSX.Element {
                   }
                   title={
                     scope === 'upcoming'
-                      ? 'Chưa có lịch hẹn sắp tới'
-                      : 'Chưa có lịch sử đặt hẹn'
+                      ? t.appointments.emptyUpcoming
+                      : t.appointments.emptyPast
                   }
-                  description="Khám phá các Barber Shop & Hair Salon để đặt lịch ngay."
+                  description={t.appointments.emptyDesc}
                 />
               }
             />
@@ -198,7 +268,7 @@ export function MyAppointmentsScreen(): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
+  safeArea: { flex: 1 },
   padded: { padding: spacing.md },
   segmentWrap: {
     paddingHorizontal: spacing.md,
@@ -219,26 +289,42 @@ const styles = StyleSheet.create({
   code: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: colors.brand,
     fontVariant: ['tabular-nums'],
   },
-  branchName: { fontSize: 16.5, fontWeight: '700', color: colors.textPrimary },
+  branchName: { fontSize: 16.5, fontWeight: '700' },
   detailRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   time: {
     fontSize: 13.5,
     fontWeight: '600',
-    color: colors.textPrimary,
     fontVariant: ['tabular-nums'],
   },
-  meta: { flex: 1, fontSize: 13, color: colors.textSecondary },
+  meta: { flex: 1, fontSize: 13 },
   cardFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingTop: 10,
     borderTopWidth: HAIRLINE,
-    borderTopColor: colors.separator,
+  },
+  footerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  rebookChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    minHeight: 30,
+    minWidth: 74,
+    paddingHorizontal: 11,
+    borderRadius: radii.full,
+  },
+  rebookChipText: {
+    fontSize: 12.5,
+    fontWeight: '700',
   },
   detailCta: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  detailCtaText: { fontSize: 13.5, fontWeight: '600', color: colors.brand },
+  detailCtaText: { fontSize: 13.5, fontWeight: '600' },
 });

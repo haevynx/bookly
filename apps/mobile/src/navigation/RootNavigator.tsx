@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import {
+  type BottomTabBarProps,
+  createBottomTabNavigator,
+} from '@react-navigation/bottom-tabs';
 import { createNativeBottomTabNavigator } from '@bottom-tabs/react-navigation';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useQuery } from '@tanstack/react-query';
@@ -33,13 +36,22 @@ import { SplashScreen } from '../features/onboarding/SplashScreen';
 import { ChangePasswordScreen } from '../features/profile/ChangePasswordScreen';
 import { EditProfileScreen } from '../features/profile/EditProfileScreen';
 import { HelpSupportScreen } from '../features/profile/HelpSupportScreen';
+import { LegalDocumentScreen } from '../features/profile/LegalDocumentScreen';
 import { ProfileScreen } from '../features/profile/ProfileScreen';
+import { SavedAndWaitlistScreen } from '../features/profile/SavedAndWaitlistScreen';
 import { SettingsScreen } from '../features/profile/SettingsScreen';
 import { restoreSessionFromKeychain } from '../shared/api/httpClient';
 import { notificationsApi } from '../shared/api/notificationsApi';
+import {
+  syncPushTokenForSession,
+  unregisterCurrentPushToken,
+} from '../shared/services/pushNotifications';
 import { useAppStore } from '../shared/store/useAppStore';
 import { useAuthStore } from '../shared/store/useAuthStore';
-import { colors } from '../shared/theme/tokens';
+import { APP_FONT_FAMILY } from '../shared/components/Text';
+import { useI18n } from '../shared/i18n';
+import { useTheme } from '../shared/theme/ThemeProvider';
+import { FloatingAndroidTabBar } from './FloatingAndroidTabBar';
 import type { CustomerTabParamList, RootStackParamList } from './types';
 
 const NativeTab = createNativeBottomTabNavigator<CustomerTabParamList>();
@@ -64,18 +76,21 @@ function useUnreadNotificationBadge(): string | undefined {
  */
 function IOSNativeTabs(): React.JSX.Element {
   const unreadBadge = useUnreadNotificationBadge();
+  const { colors } = useTheme();
+  const { t } = useI18n();
 
   return (
     <NativeTab.Navigator
       tabBarActiveTintColor={colors.brand}
       tabBarInactiveTintColor={colors.textMuted}
+      tabLabelStyle={{ fontFamily: APP_FONT_FAMILY }}
       hapticFeedbackEnabled
     >
       <NativeTab.Screen
         name="HomeTab"
         component={HomeScreen}
         options={{
-          title: 'Khám phá',
+          title: t.tabs.home,
           tabBarIcon: ({ focused }) => ({
             sfSymbol: focused ? 'house.fill' : 'house',
           }),
@@ -85,7 +100,7 @@ function IOSNativeTabs(): React.JSX.Element {
         name="SearchTab"
         component={SearchScreen}
         options={{
-          title: 'Tìm kiếm',
+          title: t.tabs.search,
           tabBarIcon: () => ({
             sfSymbol: 'magnifyingglass',
           }),
@@ -95,7 +110,7 @@ function IOSNativeTabs(): React.JSX.Element {
         name="AppointmentsTab"
         component={MyAppointmentsScreen}
         options={{
-          title: 'Lịch hẹn',
+          title: t.tabs.appointments,
           tabBarIcon: () => ({
             sfSymbol: 'calendar',
           }),
@@ -105,7 +120,7 @@ function IOSNativeTabs(): React.JSX.Element {
         name="NotificationsTab"
         component={NotificationsScreen as React.ComponentType<object>}
         options={{
-          title: 'Thông báo',
+          title: t.tabs.notifications,
           tabBarBadge: unreadBadge,
           tabBarIcon: ({ focused }) => ({
             sfSymbol: focused ? 'bell.fill' : 'bell',
@@ -116,7 +131,7 @@ function IOSNativeTabs(): React.JSX.Element {
         name="ProfileTab"
         component={ProfileScreen}
         options={{
-          title: 'Tài khoản',
+          title: t.tabs.profile,
           tabBarIcon: ({ focused }) => ({
             sfSymbol: focused ? 'person.crop.circle.fill' : 'person.crop.circle',
           }),
@@ -126,41 +141,34 @@ function IOSNativeTabs(): React.JSX.Element {
   );
 }
 
+function renderAndroidTabBar(props: BottomTabBarProps): React.JSX.Element {
+  return <FloatingAndroidTabBar {...props} />;
+}
+
 /**
- * Android Custom Tab Bar styled to mirror iOS tab bar clarity using Iconsax.
+ * Android Floating Capsule Tab Bar styled to mirror iOS 26 Liquid Glass using Iconsax.
  */
 function AndroidCustomTabs(): React.JSX.Element {
   const unreadBadge = useUnreadNotificationBadge();
+  const { colors } = useTheme();
+  const { t } = useI18n();
 
   return (
     <AndroidTab.Navigator
+      tabBar={renderAndroidTabBar}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.brand,
-        tabBarInactiveTintColor: colors.textMuted,
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.border,
-          borderTopWidth: 1,
-          height: 64,
-          paddingTop: 6,
-          paddingBottom: 8,
-          elevation: 4,
-        },
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '600',
-        },
+        sceneStyle: { backgroundColor: colors.background },
       }}
     >
       <AndroidTab.Screen
         name="HomeTab"
         component={HomeScreen}
         options={{
-          title: 'Khám phá',
+          title: t.tabs.home,
           tabBarIcon: ({ focused, color }) => (
             <Home2
-              size={22}
+              size={21}
               color={color}
               variant={focused ? 'Bold' : 'Linear'}
             />
@@ -171,10 +179,10 @@ function AndroidCustomTabs(): React.JSX.Element {
         name="SearchTab"
         component={SearchScreen}
         options={{
-          title: 'Tìm kiếm',
+          title: t.tabs.search,
           tabBarIcon: ({ focused, color }) => (
             <SearchNormal1
-              size={22}
+              size={21}
               color={color}
               variant={focused ? 'Bold' : 'Linear'}
             />
@@ -185,10 +193,10 @@ function AndroidCustomTabs(): React.JSX.Element {
         name="AppointmentsTab"
         component={MyAppointmentsScreen}
         options={{
-          title: 'Lịch hẹn',
+          title: t.tabs.appointments,
           tabBarIcon: ({ focused, color }) => (
             <Calendar
-              size={22}
+              size={21}
               color={color}
               variant={focused ? 'Bold' : 'Linear'}
             />
@@ -199,17 +207,11 @@ function AndroidCustomTabs(): React.JSX.Element {
         name="NotificationsTab"
         component={NotificationsScreen as React.ComponentType<object>}
         options={{
-          title: 'Thông báo',
+          title: t.tabs.notifications,
           tabBarBadge: unreadBadge,
-          tabBarBadgeStyle: {
-            backgroundColor: colors.danger,
-            color: colors.white,
-            fontSize: 10,
-            fontWeight: '700',
-          },
           tabBarIcon: ({ focused, color }) => (
             <Notification
-              size={22}
+              size={21}
               color={color}
               variant={focused ? 'Bold' : 'Linear'}
             />
@@ -220,10 +222,10 @@ function AndroidCustomTabs(): React.JSX.Element {
         name="ProfileTab"
         component={ProfileScreen}
         options={{
-          title: 'Tài khoản',
+          title: t.tabs.profile,
           tabBarIcon: ({ focused, color }) => (
             <ProfileCircle
-              size={22}
+              size={21}
               color={color}
               variant={focused ? 'Bold' : 'Linear'}
             />
@@ -241,6 +243,7 @@ function CustomerTabs(): React.JSX.Element {
 export function RootNavigator(): React.JSX.Element {
   const authStatus = useAuthStore((s) => s.status);
   const hasSeenOnboarding = useAppStore((s) => s.hasSeenOnboarding);
+  const { isDark } = useTheme();
   const [minSplashDone, setMinSplashDone] = useState(false);
 
   useEffect(() => {
@@ -248,6 +251,14 @@ export function RootNavigator(): React.JSX.Element {
     const timer = setTimeout(() => setMinSplashDone(true), 520);
     return () => clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+    if (authStatus === 'authenticated') {
+      void syncPushTokenForSession();
+    } else if (authStatus === 'guest') {
+      void unregisterCurrentPushToken();
+    }
+  }, [authStatus]);
 
   if (authStatus === 'bootstrapping' || !minSplashDone) {
     return <SplashScreen />;
@@ -265,26 +276,43 @@ export function RootNavigator(): React.JSX.Element {
         headerShown: false,
         animation: 'slide_from_right',
         gestureEnabled: true,
+        statusBarStyle: isDark ? 'light' : 'dark',
       }}
     >
       <Stack.Screen
         name="Onboarding"
         component={OnboardingScreen}
-        options={{ animation: 'fade', gestureEnabled: false }}
+        options={{
+          animation: 'fade',
+          gestureEnabled: false,
+          statusBarStyle: 'light',
+        }}
       />
       <Stack.Screen
         name="Welcome"
         component={WelcomeScreen}
-        options={{ animation: 'fade' }}
+        options={{ animation: 'fade', statusBarStyle: 'light' }}
       />
-      <Stack.Screen name="CustomerTabs" component={CustomerTabs} />
+      <Stack.Screen
+        name="CustomerTabs"
+        component={CustomerTabs}
+        options={{ statusBarStyle: isDark ? 'light' : 'dark' }}
+      />
       <Stack.Screen
         name="Login"
         component={LoginScreen}
-        options={{ animation: 'slide_from_bottom' }}
+        options={{ animation: 'slide_from_bottom', statusBarStyle: 'light' }}
       />
-      <Stack.Screen name="Register" component={RegisterScreen} />
-      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+      <Stack.Screen
+        name="Register"
+        component={RegisterScreen}
+        options={{ statusBarStyle: 'light' }}
+      />
+      <Stack.Screen
+        name="ForgotPassword"
+        component={ForgotPasswordScreen}
+        options={{ statusBarStyle: 'light' }}
+      />
       <Stack.Screen name="BusinessDetail" component={BusinessDetailScreen} />
       <Stack.Screen name="BranchDetail" component={BranchDetailScreen} />
       <Stack.Screen
@@ -307,8 +335,13 @@ export function RootNavigator(): React.JSX.Element {
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="EditProfile" component={EditProfileScreen} />
       <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
+      <Stack.Screen
+        name="SavedAndWaitlist"
+        component={SavedAndWaitlistScreen}
+      />
       <Stack.Screen name="Settings" component={SettingsScreen} />
       <Stack.Screen name="HelpSupport" component={HelpSupportScreen} />
+      <Stack.Screen name="LegalDocument" component={LegalDocumentScreen} />
     </Stack.Navigator>
   );
 }

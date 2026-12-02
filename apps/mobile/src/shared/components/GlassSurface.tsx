@@ -69,11 +69,13 @@ const styles = StyleSheet.create({
   },
   fallbackLight: {
     backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(22, 21, 20, 0.09)',
     ...shadows.soft,
   },
   fallbackDark: {
-    backgroundColor: 'rgba(22, 21, 20, 0.62)',
+    backgroundColor: 'rgba(22, 21, 20, 0.72)',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
+    borderColor: 'rgba(255, 255, 255, 0.18)',
   },
 });

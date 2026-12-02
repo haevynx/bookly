@@ -1,17 +1,35 @@
-import React, { useState } from 'react';
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
+  Image,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
-  Text,
-  TextInput,
   type TextInputProps,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { APP_FONT_FAMILY, Text, TextInput } from './Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import NativeSegmentedControl from '@react-native-segmented-control/segmented-control';
 import {
   ArrowLeft2,
   ArrowRight2,
@@ -19,7 +37,9 @@ import {
   Danger,
   MagicStar,
 } from 'iconsax-react-nativejs';
-import { colors, HAIRLINE, radii, shadows, spacing } from '../theme/tokens';
+import { colors as staticColors, HAIRLINE, radii, shadows, spacing } from '../theme/tokens';
+import { useTheme } from '../theme/ThemeProvider';
+import { resolveMediaUrl } from '../utils/assets';
 import { formatVnd } from '../utils/format';
 import { AnimatedPressable, SkeletonBox } from './AnimatedPrimitives';
 import { GlassSurface } from './GlassSurface';
@@ -51,8 +71,28 @@ export function Button({
   rightIcon,
   style,
 }: ButtonProps): React.JSX.Element {
+  const { colors, isDark } = useTheme();
   const isDisabled = disabled || loading;
   const isLight = variant === 'secondary' || variant === 'ghost';
+
+  const variantBg =
+    variant === 'primary'
+      ? colors.primary
+      : variant === 'brand'
+        ? colors.brand
+        : variant === 'secondary'
+          ? colors.surfaceMuted
+          : variant === 'danger'
+            ? colors.danger
+            : 'transparent';
+
+  const textColor = isDisabled
+    ? colors.textMuted
+    : isLight
+      ? colors.textPrimary
+      : variant === 'primary'
+        ? colors.primaryForeground
+        : colors.white;
 
   return (
     <AnimatedPressable
@@ -65,19 +105,14 @@ export function Button({
         styles.buttonBase,
         size === 'sm' && styles.buttonSm,
         size === 'md' && styles.buttonMd,
-        variant === 'primary' && styles.buttonPrimary,
-        variant === 'brand' && styles.buttonBrand,
-        variant === 'secondary' && styles.buttonSecondary,
-        variant === 'danger' && styles.buttonDanger,
-        variant === 'ghost' && styles.buttonGhost,
-        isDisabled && styles.buttonDisabled,
+        { backgroundColor: isDisabled ? (isDark ? '#2A2724' : '#E2DFD9') : variantBg },
         style,
       ]}
     >
       {loading ? (
         <ActivityIndicator
           size="small"
-          color={isLight || isDisabled ? colors.textSecondary : colors.white}
+          color={textColor}
         />
       ) : (
         <View style={styles.buttonContent}>
@@ -86,8 +121,7 @@ export function Button({
             style={[
               styles.buttonText,
               size === 'sm' && styles.buttonTextSm,
-              isLight && styles.buttonTextDark,
-              isDisabled && styles.buttonTextDisabled,
+              { color: textColor },
             ]}
           >
             {label}
@@ -104,7 +138,7 @@ export function IconButton({
   accessibilityLabel,
   children,
   useGlass = false,
-  tone = 'light',
+  tone,
   style,
 }: {
   onPress: () => void;
@@ -114,6 +148,9 @@ export function IconButton({
   tone?: 'light' | 'dark';
   style?: StyleProp<ViewStyle>;
 }): React.JSX.Element {
+  const { colors, isDark } = useTheme();
+  const resolvedTone = tone ?? (isDark ? 'dark' : 'light');
+
   if (useGlass) {
     return (
       <AnimatedPressable
@@ -126,15 +163,15 @@ export function IconButton({
         <GlassSurface
           interactive
           effect="regular"
-          fallbackTone={tone}
+          fallbackTone={resolvedTone}
           tintColor={
-            tone === 'dark'
+            resolvedTone === 'dark'
               ? 'rgba(22, 21, 20, 0.42)'
               : 'rgba(255, 255, 255, 0.72)'
           }
           style={[
             styles.iconBtn,
-            tone === 'light' && styles.iconBtnLightGlass,
+            resolvedTone === 'light' && styles.iconBtnLightGlass,
           ]}
         >
           {children}
@@ -149,7 +186,7 @@ export function IconButton({
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      style={[styles.iconBtn, styles.iconBtnSolid, style]}
+      style={[styles.iconBtn, { backgroundColor: colors.surfaceMuted }, style]}
     >
       {children}
     </AnimatedPressable>
@@ -166,11 +203,17 @@ export function StickyFooterBar({
   children: React.ReactNode;
 }): React.JSX.Element {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
   return (
     <View
       style={[
         styles.stickyFooter,
-        { paddingBottom: Math.max(insets.bottom, 16) },
+        {
+          backgroundColor: colors.surface,
+          borderTopWidth: HAIRLINE,
+          borderTopColor: colors.borderSubtle,
+          paddingBottom: Math.max(insets.bottom, 16),
+        },
       ]}
     >
       {children}
@@ -191,8 +234,30 @@ export function Card({
   selected?: boolean;
   style?: StyleProp<ViewStyle>;
 }): React.JSX.Element {
+  const { colors, isDark } = useTheme();
+  const useSubtleBorder = isDark || Platform.OS === 'android';
   return (
-    <View style={[styles.card, selected && styles.cardSelected, style]}>
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: selected ? colors.brandSurface : colors.surface,
+          borderColor: selected
+            ? colors.brand
+            : useSubtleBorder
+              ? colors.borderSubtle
+              : 'transparent',
+          borderWidth: selected
+            ? 1.5
+            : useSubtleBorder
+              ? Platform.OS === 'android'
+                ? 1
+                : HAIRLINE
+              : 0,
+        },
+        style,
+      ]}
+    >
       {children}
     </View>
   );
@@ -200,7 +265,7 @@ export function Card({
 
 export function SettingsRow({
   icon,
-  iconBg = colors.surfaceMuted,
+  iconBg,
   title,
   subtitle,
   value,
@@ -219,27 +284,48 @@ export function SettingsRow({
   destructive?: boolean;
   isLast?: boolean;
 }): React.JSX.Element {
+  const { colors } = useTheme();
   const content = (
-    <View style={[styles.settingsRow, !isLast && styles.settingsRowBorder]}>
-      <View style={[styles.settingsIconBox, { backgroundColor: iconBg }]}>
+    <View
+      style={[
+        styles.settingsRow,
+        !isLast && {
+          borderBottomWidth: HAIRLINE,
+          borderBottomColor: colors.separator,
+        },
+      ]}
+    >
+      <View
+        style={[
+          styles.settingsIconBox,
+          { backgroundColor: iconBg ?? colors.surfaceMuted },
+        ]}
+      >
         {icon}
       </View>
       <View style={styles.settingsTextCol}>
         <Text
           style={[
             styles.settingsTitle,
-            destructive && styles.settingsTitleDestructive,
+            { color: destructive ? colors.danger : colors.textPrimary },
           ]}
         >
           {title}
         </Text>
         {subtitle ? (
-          <Text style={styles.settingsSubtitle} numberOfLines={1}>
+          <Text
+            style={[styles.settingsSubtitle, { color: colors.textMuted }]}
+            numberOfLines={1}
+          >
             {subtitle}
           </Text>
         ) : null}
       </View>
-      {value ? <Text style={styles.settingsValue}>{value}</Text> : null}
+      {value ? (
+        <Text style={[styles.settingsValue, { color: colors.textMuted }]}>
+          {value}
+        </Text>
+      ) : null}
       {trailing !== undefined ? (
         trailing
       ) : onPress ? (
@@ -269,11 +355,16 @@ export function SectionLabel({
   title: string;
   trailing?: string;
 }): React.JSX.Element {
+  const { colors } = useTheme();
   return (
     <View style={styles.sectionLabelRow}>
-      <Text style={styles.sectionLabelText}>{title}</Text>
+      <Text style={[styles.sectionLabelText, { color: colors.textSecondary }]}>
+        {title}
+      </Text>
       {trailing ? (
-        <Text style={styles.sectionLabelTrailing}>{trailing}</Text>
+        <Text style={[styles.sectionLabelTrailing, { color: colors.textMuted }]}>
+          {trailing}
+        </Text>
       ) : null}
     </View>
   );
@@ -281,11 +372,21 @@ export function SectionLabel({
 
 export function Avatar({
   name,
+  uri,
   size = 40,
 }: {
   name: string;
+  uri?: string | null;
   size?: number;
 }): React.JSX.Element {
+  const { colors } = useTheme();
+  const [imgFailed, setImgFailed] = useState(false);
+  const resolvedUri = resolveMediaUrl(uri);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [resolvedUri]);
+
   const parts = name.trim().split(/\s+/);
   const initials =
     parts.length <= 1
@@ -296,13 +397,33 @@ export function Avatar({
     <View
       style={[
         styles.avatar,
-        { width: size, height: size, borderRadius: size / 2 },
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: colors.surfaceMuted,
+          overflow: 'hidden',
+        },
       ]}
       accessibilityLabel={name}
     >
-      <Text style={[styles.avatarText, { fontSize: Math.round(size * 0.35) }]}>
-        {initials}
-      </Text>
+      {resolvedUri && !imgFailed ? (
+        <Image
+          source={{ uri: resolvedUri }}
+          style={{ width: size, height: size, borderRadius: size / 2 }}
+          resizeMode="cover"
+          onError={() => setImgFailed(true)}
+        />
+      ) : (
+        <Text
+          style={[
+            styles.avatarText,
+            { fontSize: Math.round(size * 0.35), color: colors.textPrimary },
+          ]}
+        >
+          {initials}
+        </Text>
+      )}
     </View>
   );
 }
@@ -316,21 +437,272 @@ export function PriceDisplay({
   compareAtAmount?: number | null;
   accent?: boolean;
 }): React.JSX.Element {
+  const { colors } = useTheme();
   return (
     <View style={styles.priceRow}>
-      <Text style={[styles.priceText, accent && styles.priceAccent]}>
+      <Text
+        style={[
+          styles.priceText,
+          { color: accent ? colors.brand : colors.textPrimary },
+        ]}
+      >
         {formatVnd(amount)}
       </Text>
       {compareAtAmount && compareAtAmount !== amount ? (
-        <Text style={styles.priceCompare}>{formatVnd(compareAtAmount)}</Text>
+        <Text style={[styles.priceCompare, { color: colors.textMuted }]}>
+          {formatVnd(compareAtAmount)}
+        </Text>
       ) : null}
     </View>
   );
 }
 
 // ============================================================================
-// Apple SwiftUI Segmented Control (Picker(.segmented))
+// Native iOS UISegmentedControl (iOS 26 Liquid Glass) + Android Capsule Fallback
 // ============================================================================
+
+function AndroidSegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: Array<{ key: T; label: string }>;
+  value: T;
+  onChange: (next: T) => void;
+}): React.JSX.Element {
+  const { colors, isDark } = useTheme();
+  const reducedMotion = useReducedMotion();
+  const [trackWidth, setTrackWidth] = useState(0);
+  const [dragHoveredIndex, setDragHoveredIndex] = useState<number | null>(null);
+
+  const count = options.length;
+  const selectedIndex = Math.max(
+    0,
+    options.findIndex((opt) => opt.key === value),
+  );
+  const slotWidth = count > 0 && trackWidth > 0 ? (trackWidth - 6) / count : 0;
+
+  const pillX = useSharedValue(0);
+  const pillScale = useSharedValue(1);
+  const slotWidthSV = useSharedValue(0);
+  const countSV = useSharedValue(count);
+  const selectedIndexSV = useSharedValue(selectedIndex);
+  const isDraggingSV = useSharedValue(false);
+  const lastHoveredSV = useSharedValue(-1);
+  const reducedMotionSV = useSharedValue(Boolean(reducedMotion));
+
+  useEffect(() => {
+    countSV.value = count;
+    selectedIndexSV.value = selectedIndex;
+    reducedMotionSV.value = Boolean(reducedMotion);
+  }, [count, countSV, reducedMotion, reducedMotionSV, selectedIndex, selectedIndexSV]);
+
+  useEffect(() => {
+    if (slotWidth <= 0 || isDraggingSV.value) return;
+    const targetX = selectedIndex * slotWidth;
+    if (reducedMotion) {
+      pillX.value = targetX;
+    } else {
+      pillX.value = withSpring(targetX, {
+        damping: 22,
+        stiffness: 300,
+        mass: 0.82,
+      });
+    }
+  }, [isDraggingSV, pillX, reducedMotion, selectedIndex, slotWidth]);
+
+  const commitIndex = useCallback(
+    (index: number) => {
+      const next = options[index];
+      if (next && next.key !== value) {
+        onChange(next.key);
+      }
+    },
+    [onChange, options, value],
+  );
+
+  const composedGesture = useMemo(() => {
+    const panGesture = Gesture.Pan()
+      .minDistance(5)
+      .activeOffsetX([-5, 5])
+      .failOffsetY([-18, 18])
+      .onStart((e) => {
+        'worklet';
+        const sw = slotWidthSV.value;
+        const n = countSV.value;
+        if (sw <= 0 || n <= 0) return;
+
+        isDraggingSV.value = true;
+        if (!reducedMotionSV.value) {
+          pillScale.value = withSpring(1.03, { damping: 18, stiffness: 360 });
+        }
+
+        const innerX = e.x - 3;
+        const maxX = (n - 1) * sw;
+        const clampedX = Math.max(0, Math.min(maxX, innerX - sw / 2));
+        pillX.value = reducedMotionSV.value
+          ? clampedX
+          : withSpring(clampedX, { damping: 24, stiffness: 420, mass: 0.6 });
+
+        const hovered = Math.max(0, Math.min(n - 1, Math.floor(innerX / sw)));
+        lastHoveredSV.value = hovered;
+        scheduleOnRN(setDragHoveredIndex, hovered);
+      })
+      .onUpdate((e) => {
+        'worklet';
+        const sw = slotWidthSV.value;
+        const n = countSV.value;
+        if (sw <= 0 || n <= 0) return;
+
+        const innerX = e.x - 3;
+        const maxX = (n - 1) * sw;
+        const rawX = innerX - sw / 2;
+        let nextX = rawX;
+        if (rawX < 0) {
+          nextX = rawX * 0.12;
+        } else if (rawX > maxX) {
+          nextX = maxX + (rawX - maxX) * 0.12;
+        }
+        pillX.value = nextX;
+
+        const hovered = Math.max(0, Math.min(n - 1, Math.floor(innerX / sw)));
+        if (hovered !== lastHoveredSV.value) {
+          lastHoveredSV.value = hovered;
+          scheduleOnRN(setDragHoveredIndex, hovered);
+        }
+      })
+      .onEnd((e) => {
+        'worklet';
+        const sw = slotWidthSV.value;
+        const n = countSV.value;
+        if (sw <= 0 || n <= 0) return;
+
+        const innerX = e.x - 3;
+        let target = Math.max(0, Math.min(n - 1, Math.floor(innerX / sw)));
+        if (target === selectedIndexSV.value && Math.abs(e.velocityX) > 360) {
+          const direction = e.velocityX > 0 ? 1 : -1;
+          target = Math.max(0, Math.min(n - 1, target + direction));
+        }
+
+        const targetX = target * sw;
+        pillX.value = reducedMotionSV.value
+          ? targetX
+          : withSpring(targetX, { damping: 22, stiffness: 300, mass: 0.82 });
+
+        scheduleOnRN(commitIndex, target);
+      })
+      .onFinalize((_e, success) => {
+        'worklet';
+        isDraggingSV.value = false;
+        lastHoveredSV.value = -1;
+        pillScale.value = withSpring(1, { damping: 18, stiffness: 360 });
+        if (!success && slotWidthSV.value > 0) {
+          const restX = selectedIndexSV.value * slotWidthSV.value;
+          pillX.value = reducedMotionSV.value
+            ? restX
+            : withSpring(restX, { damping: 22, stiffness: 300, mass: 0.82 });
+        }
+        scheduleOnRN(setDragHoveredIndex, null);
+      });
+
+    const tapGesture = Gesture.Tap()
+      .maxDuration(260)
+      .onEnd((e, success) => {
+        'worklet';
+        if (!success) return;
+        const sw = slotWidthSV.value;
+        const n = countSV.value;
+        if (sw <= 0 || n <= 0) return;
+
+        const innerX = e.x - 3;
+        const target = Math.max(0, Math.min(n - 1, Math.floor(innerX / sw)));
+        const targetX = target * sw;
+        pillX.value = reducedMotionSV.value
+          ? targetX
+          : withSpring(targetX, { damping: 22, stiffness: 300, mass: 0.82 });
+        scheduleOnRN(commitIndex, target);
+      });
+
+    return Gesture.Race(panGesture, tapGesture);
+  }, [
+    commitIndex,
+    countSV,
+    isDraggingSV,
+    lastHoveredSV,
+    pillScale,
+    pillX,
+    reducedMotionSV,
+    selectedIndexSV,
+    slotWidthSV,
+  ]);
+
+  const pillAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: pillX.value }, { scale: pillScale.value }],
+  }));
+
+  const highlightIndex =
+    dragHoveredIndex !== null ? dragHoveredIndex : selectedIndex;
+
+  return (
+    <GestureDetector gesture={composedGesture}>
+      <View
+        style={[styles.segmentTrack, { backgroundColor: colors.segmentTrack }]}
+        accessibilityRole="tablist"
+        onLayout={(event) => {
+          const w = event.nativeEvent.layout.width;
+          if (w > 0 && Math.abs(w - trackWidth) > 0.5) {
+            const nextSlotWidth = (w - 6) / Math.max(count, 1);
+            setTrackWidth(w);
+            slotWidthSV.value = nextSlotWidth;
+            if (!isDraggingSV.value) {
+              pillX.value = selectedIndex * nextSlotWidth;
+            }
+          }
+        }}
+      >
+        {slotWidth > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.segmentActiveSlider,
+              {
+                width: slotWidth,
+                backgroundColor: colors.surface,
+                borderColor: isDark ? colors.border : 'rgba(22, 21, 20, 0.06)',
+              },
+              pillAnimatedStyle,
+            ]}
+          />
+        ) : null}
+        {options.map((opt, index) => {
+          const active = index === highlightIndex;
+          const selected = opt.key === value;
+          return (
+            <View
+              key={opt.key}
+              accessible
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              pointerEvents="none"
+              style={styles.segmentOption}
+            >
+              <Text
+                style={[
+                  styles.segmentText,
+                  { color: active ? colors.textPrimary : colors.textSecondary },
+                  active && styles.segmentTextActive,
+                ]}
+                numberOfLines={1}
+              >
+                {opt.label}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+    </GestureDetector>
+  );
+}
 
 export function SegmentedControl<T extends string>({
   options,
@@ -341,31 +713,155 @@ export function SegmentedControl<T extends string>({
   value: T;
   onChange: (next: T) => void;
 }): React.JSX.Element {
+  const { colors, isDark } = useTheme();
+
+  if (Platform.OS === 'ios') {
+    const selectedIndex = Math.max(
+      0,
+      options.findIndex((opt) => opt.key === value),
+    );
+    return (
+      <NativeSegmentedControl
+        values={options.map((opt) => opt.label)}
+        selectedIndex={selectedIndex}
+        appearance={isDark ? 'dark' : 'light'}
+        fontStyle={{
+          fontFamily: APP_FONT_FAMILY,
+          fontSize: 13.5,
+          fontWeight: '600',
+          color: colors.textSecondary,
+        }}
+        activeFontStyle={{
+          fontFamily: APP_FONT_FAMILY,
+          fontSize: 13.5,
+          fontWeight: '700',
+          color: colors.textPrimary,
+        }}
+        style={styles.nativeSegment}
+        onChange={(event) => {
+          const next = options[event.nativeEvent.selectedSegmentIndex];
+          if (next) {
+            onChange(next.key);
+          }
+        }}
+      />
+    );
+  }
+
   return (
-    <View style={styles.segmentTrack} accessibilityRole="tablist">
-      {options.map((opt) => {
-        const active = opt.key === value;
-        return (
-          <AnimatedPressable
-            key={opt.key}
-            scaleTo={0.98}
-            onPress={() => onChange(opt.key)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
-            style={[styles.segmentOption, active && styles.segmentOptionActive]}
-          >
-            <Text
-              style={[styles.segmentText, active && styles.segmentTextActive]}
-              numberOfLines={1}
-            >
-              {opt.label}
-            </Text>
-          </AnimatedPressable>
-        );
-      })}
-    </View>
+    <AndroidSegmentedControl
+      options={options}
+      value={value}
+      onChange={onChange}
+    />
   );
 }
+
+// ============================================================================
+// Modern Icon-Free Standalone FormField (Shared across Auth & Profile Forms)
+// ============================================================================
+
+export type FormFieldRef = React.ComponentRef<typeof TextInput>;
+
+export interface FormFieldProps extends TextInputProps {
+  label: string;
+  labelRight?: React.ReactNode;
+  rightSlot?: React.ReactNode;
+  helperText?: string;
+  error?: string;
+}
+
+export const FormField = forwardRef<FormFieldRef, FormFieldProps>(
+  function FormField(
+    {
+      label,
+      labelRight,
+      rightSlot,
+      helperText,
+      error,
+      onFocus,
+      onBlur,
+      style,
+      ...rest
+    },
+    ref,
+  ): React.JSX.Element {
+    const { colors, isDark } = useTheme();
+    const [focused, setFocused] = useState(false);
+
+    return (
+      <View style={styles.formFieldWrap}>
+        <View style={styles.formLabelRow}>
+          <Text
+            style={[
+              styles.formLabel,
+              {
+                color: error
+                  ? colors.danger
+                  : focused
+                    ? colors.brand
+                    : colors.textPrimary,
+              },
+            ]}
+          >
+            {label}
+          </Text>
+          {labelRight ? <View>{labelRight}</View> : null}
+        </View>
+
+        <View
+          style={[
+            styles.formInputShell,
+            {
+              backgroundColor: error
+                ? isDark
+                  ? 'rgba(248, 113, 113, 0.08)'
+                  : '#FFFBF9'
+                : colors.surface,
+              borderColor: error
+                ? colors.danger
+                : focused
+                  ? colors.brand
+                  : colors.border,
+              borderWidth: error || focused ? 1.5 : 1,
+            },
+          ]}
+        >
+          <TextInput
+            ref={ref}
+            style={[styles.formInput, { color: colors.textPrimary }, style]}
+            placeholderTextColor={colors.textMuted}
+            selectionColor={colors.brand}
+            accessibilityLabel={label}
+            onFocus={(e) => {
+              setFocused(true);
+              onFocus?.(e);
+            }}
+            onBlur={(e) => {
+              setFocused(false);
+              onBlur?.(e);
+            }}
+            {...rest}
+          />
+          {rightSlot ? <View style={styles.formRightSlot}>{rightSlot}</View> : null}
+        </View>
+
+        {error ? (
+          <Text
+            style={[styles.formErrorText, { color: colors.danger }]}
+            accessibilityLiveRegion="polite"
+          >
+            {error}
+          </Text>
+        ) : helperText ? (
+          <Text style={[styles.formHelperText, { color: colors.textMuted }]}>
+            {helperText}
+          </Text>
+        ) : null}
+      </View>
+    );
+  },
+);
 
 // ============================================================================
 // Soft Filled InputField (Apple Settings / Wallet Style)
@@ -388,21 +884,30 @@ export function InputField({
   onBlur,
   ...rest
 }: InputFieldProps): React.JSX.Element {
+  const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
 
   return (
     <View style={styles.fieldGroup}>
-      <Text style={styles.fieldLabel}>{label}</Text>
+      <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+        {label}
+      </Text>
       <View
         style={[
           styles.inputWrap,
-          focused && styles.inputWrapFocused,
-          error ? styles.inputError : null,
+          {
+            backgroundColor: focused || error ? colors.surface : colors.inputBg,
+            borderColor: error
+              ? colors.danger
+              : focused
+                ? colors.brand
+                : 'transparent',
+          },
         ]}
       >
         {leftIcon ? <View style={styles.inputIcon}>{leftIcon}</View> : null}
         <TextInput
-          style={[styles.input, style]}
+          style={[styles.input, { color: colors.textPrimary }, style]}
           placeholderTextColor={colors.textMuted}
           onFocus={(e) => {
             setFocused(true);
@@ -416,7 +921,11 @@ export function InputField({
         />
         {rightIcon ? <View style={styles.inputRightIcon}>{rightIcon}</View> : null}
       </View>
-      {error ? <Text style={styles.fieldError}>{error}</Text> : null}
+      {error ? (
+        <Text style={[styles.fieldError, { color: colors.danger }]}>
+          {error}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -436,16 +945,23 @@ export function LargeTitleHeader({
   subtitle?: string;
   rightSlot?: React.ReactNode;
 }): React.JSX.Element {
+  const { colors } = useTheme();
   return (
     <View style={styles.largeHeader}>
       <View style={styles.largeHeaderRow}>
         <View style={styles.largeHeaderCol}>
           {eyebrow}
-          <Text style={styles.largeTitle} numberOfLines={1}>
+          <Text
+            style={[styles.largeTitle, { color: colors.textPrimary }]}
+            numberOfLines={1}
+          >
             {title}
           </Text>
           {subtitle ? (
-            <Text style={styles.largeSubtitle} numberOfLines={2}>
+            <Text
+              style={[styles.largeSubtitle, { color: colors.textSecondary }]}
+              numberOfLines={2}
+            >
               {subtitle}
             </Text>
           ) : null}
@@ -467,25 +983,32 @@ export function ScreenHeader({
   onBack?: () => void;
   rightSlot?: React.ReactNode;
 }): React.JSX.Element {
+  const { colors, isDark } = useTheme();
   return (
-    <View style={styles.header}>
+    <View style={[styles.header, { backgroundColor: colors.background }]}>
       <View style={styles.headerRow}>
         {onBack ? (
           <IconButton
             onPress={onBack}
             accessibilityLabel="Quay lại"
             useGlass
-            tone="light"
+            tone={isDark ? 'dark' : 'light'}
           >
             <ArrowLeft2 size={20} color={colors.textPrimary} variant="Linear" />
           </IconButton>
         ) : null}
         <View style={styles.headerTextCol}>
-          <Text style={styles.headerTitle} numberOfLines={1}>
+          <Text
+            style={[styles.headerTitle, { color: colors.textPrimary }]}
+            numberOfLines={1}
+          >
             {title}
           </Text>
           {subtitle ? (
-            <Text style={styles.headerSubtitle} numberOfLines={1}>
+            <Text
+              style={[styles.headerSubtitle, { color: colors.textSecondary }]}
+              numberOfLines={1}
+            >
               {subtitle}
             </Text>
           ) : null}
@@ -516,8 +1039,10 @@ export function StatusBadge({
 }
 
 // ============================================================================
-// Apple-Style BottomSheetModal
+// Apple-Style BottomSheetModal (Independent Scrim Fade + Sheet Slide)
 // ============================================================================
+
+const SHEET_HIDDEN_OFFSET = 420;
 
 export function BottomSheetModal({
   visible,
@@ -529,26 +1054,112 @@ export function BottomSheetModal({
   title: string;
   onClose: () => void;
   children: React.ReactNode;
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const reducedMotion = useReducedMotion();
+  const [mounted, setMounted] = useState(visible);
+
+  const backdropOpacity = useSharedValue(visible ? 1 : 0);
+  const sheetTranslateY = useSharedValue(visible ? 0 : SHEET_HIDDEN_OFFSET);
+
+  useEffect(() => {
+    if (visible) {
+      setMounted(true);
+      if (reducedMotion) {
+        backdropOpacity.value = 1;
+        sheetTranslateY.value = 0;
+      } else {
+        backdropOpacity.value = withTiming(1, {
+          duration: 220,
+          easing: Easing.out(Easing.cubic),
+        });
+        sheetTranslateY.value = withSpring(0, {
+          damping: 28,
+          stiffness: 320,
+          mass: 0.9,
+        });
+      }
+      return;
+    }
+
+    if (!mounted) return;
+
+    if (reducedMotion) {
+      backdropOpacity.value = 0;
+      sheetTranslateY.value = SHEET_HIDDEN_OFFSET;
+      setMounted(false);
+      return;
+    }
+
+    backdropOpacity.value = withTiming(0, {
+      duration: 180,
+      easing: Easing.in(Easing.cubic),
+    });
+    sheetTranslateY.value = withTiming(SHEET_HIDDEN_OFFSET, {
+      duration: 190,
+      easing: Easing.in(Easing.cubic),
+    });
+
+    const timer = setTimeout(() => setMounted(false), 200);
+    return () => clearTimeout(timer);
+  }, [backdropOpacity, mounted, reducedMotion, sheetTranslateY, visible]);
+
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: backdropOpacity.value,
+  }));
+
+  const sheetStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: sheetTranslateY.value }],
+  }));
+
+  if (!mounted) {
+    return null;
+  }
+
   return (
     <Modal
-      visible={visible}
+      visible={mounted}
       transparent
-      animationType="slide"
+      animationType="none"
+      statusBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={styles.sheetOverlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View
+      <View style={styles.sheetRoot}>
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: colors.overlay },
+            backdropStyle,
+          ]}
+          pointerEvents="none"
+        />
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Đóng hộp thoại"
+        />
+        <Animated.View
           style={[
             styles.sheetContainer,
-            { paddingBottom: Math.max(insets.bottom, 20) },
+            {
+              backgroundColor: colors.surface,
+              paddingBottom: Math.max(insets.bottom, 20),
+            },
+            sheetStyle,
           ]}
         >
-          <View style={styles.sheetHandle} />
+          <View
+            style={[
+              styles.sheetHandle,
+              { backgroundColor: colors.borderStrong },
+            ]}
+          />
           <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>{title}</Text>
+            <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>
+              {title}
+            </Text>
             <IconButton onPress={onClose} accessibilityLabel="Đóng">
               <CloseCircle
                 size={20}
@@ -558,7 +1169,7 @@ export function BottomSheetModal({
             </IconButton>
           </View>
           {children}
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -573,10 +1184,13 @@ export function LoadingView({
 }: {
   label?: string;
 }): React.JSX.Element {
+  const { colors } = useTheme();
   return (
     <View style={styles.centerBox}>
       <ActivityIndicator size="large" color={colors.brand} />
-      <Text style={styles.centerText}>{label}</Text>
+      <Text style={[styles.centerText, { color: colors.textSecondary }]}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -600,6 +1214,59 @@ export function CardSkeletonList({
   );
 }
 
+/**
+ * Layout-matched Editorial Business Card Skeleton for HomeScreen discovery feed.
+ */
+export function BusinessCardSkeletonList({
+  count = 2,
+}: {
+  count?: number;
+}): React.JSX.Element {
+  return (
+    <View style={styles.businessSkeletonList}>
+      {Array.from({ length: count }).map((_, idx) => (
+        <Card key={idx} style={styles.businessSkeletonCard}>
+          <SkeletonBox height={176} width="100%" radius={18} />
+          <View style={styles.businessSkeletonBody}>
+            <SkeletonBox height={18} width="64%" />
+            <SkeletonBox height={13} width="88%" />
+            <SkeletonBox height={13} width="56%" />
+          </View>
+        </Card>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Layout-matched Time Slot Grid Skeleton for SlotSelection & Reschedule screens.
+ */
+export function SlotGridSkeleton(): React.JSX.Element {
+  return (
+    <View style={styles.slotSkeletonWrap}>
+      <Card style={styles.skeletonCard}>
+        <SkeletonBox height={15} width="58%" />
+        <SkeletonBox height={12} width="36%" />
+      </Card>
+      {[0, 1].map((groupIdx) => (
+        <View key={groupIdx} style={styles.slotSkeletonGroup}>
+          <SkeletonBox height={15} width="34%" />
+          <View style={styles.slotSkeletonGrid}>
+            {Array.from({ length: 6 }).map((_, cellIdx) => (
+              <SkeletonBox
+                key={cellIdx}
+                height={52}
+                width="31%"
+                radius={radii.md}
+              />
+            ))}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 export function EmptyState({
   title,
   description,
@@ -613,13 +1280,25 @@ export function EmptyState({
   onAction?: () => void;
   icon?: React.ReactNode;
 }): React.JSX.Element {
+  const { colors } = useTheme();
   return (
     <View style={styles.centerBox}>
-      <View style={styles.emptyIconCircle}>
+      <View
+        style={[
+          styles.emptyIconCircle,
+          { backgroundColor: colors.brandSurface },
+        ]}
+      >
         {icon ?? <MagicStar size={24} color={colors.brand} variant="Bulk" />}
       </View>
-      <Text style={styles.emptyTitle}>{title}</Text>
-      {description ? <Text style={styles.centerText}>{description}</Text> : null}
+      <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+        {title}
+      </Text>
+      {description ? (
+        <Text style={[styles.centerText, { color: colors.textSecondary }]}>
+          {description}
+        </Text>
+      ) : null}
       {actionLabel && onAction ? (
         <Button
           label={actionLabel}
@@ -640,20 +1319,31 @@ export function ErrorBanner({
   message: string;
   onRetry?: () => void;
 }): React.JSX.Element {
+  const { colors } = useTheme();
   return (
-    <View style={styles.errorBanner} accessibilityRole="alert">
+    <View
+      style={[styles.errorBanner, { backgroundColor: colors.dangerSurface }]}
+      accessibilityRole="alert"
+    >
       <View style={styles.errorRow}>
         <Danger size={20} color={colors.danger} variant="Bold" />
-        <Text style={styles.errorBannerText}>{message}</Text>
+        <Text style={[styles.errorBannerText, { color: colors.danger }]}>
+          {message}
+        </Text>
       </View>
       {onRetry ? (
         <AnimatedPressable
           onPress={onRetry}
-          style={styles.errorRetryBtn}
+          style={[
+            styles.errorRetryBtn,
+            { backgroundColor: colors.surface, borderColor: colors.danger },
+          ]}
           accessibilityRole="button"
           accessibilityLabel="Thử lại"
         >
-          <Text style={styles.errorRetryText}>Thử lại</Text>
+          <Text style={[styles.errorRetryText, { color: colors.danger }]}>
+            Thử lại
+          </Text>
         </AnimatedPressable>
       ) : null}
     </View>
@@ -685,38 +1375,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
-  buttonPrimary: {
-    backgroundColor: colors.primary,
-  },
-  buttonBrand: {
-    backgroundColor: colors.brand,
-  },
-  buttonSecondary: {
-    backgroundColor: colors.surfaceMuted,
-  },
-  buttonDanger: {
-    backgroundColor: colors.danger,
-  },
-  buttonGhost: {
-    backgroundColor: 'transparent',
-  },
-  buttonDisabled: {
-    backgroundColor: '#E2DFD9',
-  },
   buttonText: {
-    color: colors.white,
+    color: staticColors.white,
     fontSize: 15,
     fontWeight: '600',
     letterSpacing: -0.1,
   },
   buttonTextSm: {
     fontSize: 13.5,
-  },
-  buttonTextDark: {
-    color: colors.textPrimary,
-  },
-  buttonTextDisabled: {
-    color: colors.textMuted,
   },
   iconBtn: {
     width: 40,
@@ -728,11 +1394,7 @@ const styles = StyleSheet.create({
   iconBtnLightGlass: {
     ...shadows.soft,
   },
-  iconBtnSolid: {
-    backgroundColor: colors.surfaceMuted,
-  },
   stickyFooter: {
-    backgroundColor: colors.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: spacing.md,
@@ -741,25 +1403,15 @@ const styles = StyleSheet.create({
     ...shadows.floating,
   },
   card: {
-    backgroundColor: colors.surface,
     borderRadius: radii.lg,
     padding: spacing.md,
     ...shadows.card,
-  },
-  cardSelected: {
-    borderWidth: 1.5,
-    borderColor: colors.brand,
-    backgroundColor: colors.brandSurface,
   },
   settingsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingVertical: 12,
-  },
-  settingsRowBorder: {
-    borderBottomWidth: HAIRLINE,
-    borderBottomColor: colors.separator,
   },
   settingsIconBox: {
     width: 34,
@@ -775,18 +1427,12 @@ const styles = StyleSheet.create({
   settingsTitle: {
     fontSize: 15.5,
     fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  settingsTitleDestructive: {
-    color: colors.danger,
   },
   settingsSubtitle: {
     fontSize: 12.5,
-    color: colors.textMuted,
   },
   settingsValue: {
     fontSize: 14,
-    color: colors.textMuted,
     marginRight: 4,
   },
   sectionLabelRow: {
@@ -799,24 +1445,20 @@ const styles = StyleSheet.create({
   sectionLabelText: {
     fontSize: 12.5,
     fontWeight: '600',
-    color: colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
   sectionLabelTrailing: {
     fontSize: 12.5,
     fontWeight: '500',
-    color: colors.textMuted,
     fontVariant: ['tabular-nums'],
   },
   avatar: {
-    backgroundColor: colors.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
     fontWeight: '700',
-    color: colors.textPrimary,
   },
   priceRow: {
     flexDirection: 'row',
@@ -826,24 +1468,30 @@ const styles = StyleSheet.create({
   priceText: {
     fontSize: 15,
     fontWeight: '700',
-    color: colors.textPrimary,
     fontVariant: ['tabular-nums'],
-  },
-  priceAccent: {
-    color: colors.brand,
   },
   priceCompare: {
     fontSize: 12,
-    color: colors.textMuted,
     textDecorationLine: 'line-through',
     fontVariant: ['tabular-nums'],
   },
+  nativeSegment: {
+    height: 38,
+  },
   segmentTrack: {
     flexDirection: 'row',
-    backgroundColor: colors.segmentTrack,
+    position: 'relative',
     borderRadius: radii.full,
     padding: 3,
-    gap: 2,
+  },
+  segmentActiveSlider: {
+    position: 'absolute',
+    top: 3,
+    bottom: 3,
+    left: 3,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    ...shadows.soft,
   },
   segmentOption: {
     flex: 1,
@@ -853,18 +1501,51 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  segmentOptionActive: {
-    backgroundColor: colors.surface,
-    ...shadows.soft,
-  },
   segmentText: {
     fontSize: 13.5,
     fontWeight: '600',
-    color: colors.textSecondary,
   },
   segmentTextActive: {
-    color: colors.textPrimary,
     fontWeight: '700',
+  },
+  formFieldWrap: {
+    gap: 7,
+  },
+  formLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  formLabel: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    letterSpacing: -0.1,
+  },
+  formInputShell: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 52,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+  },
+  formInput: {
+    flex: 1,
+    paddingVertical: 13,
+    fontSize: 15.5,
+    fontWeight: '500',
+  },
+  formRightSlot: {
+    marginLeft: 10,
+  },
+  formHelperText: {
+    fontSize: 12.5,
+    lineHeight: 17,
+  },
+  formErrorText: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    lineHeight: 17,
   },
   fieldGroup: {
     gap: 6,
@@ -872,22 +1553,15 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: colors.textSecondary,
     marginLeft: 2,
   },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: 'transparent',
     borderRadius: radii.md,
-    backgroundColor: colors.inputBg,
     paddingHorizontal: 14,
     minHeight: 48,
-  },
-  inputWrapFocused: {
-    backgroundColor: colors.surface,
-    borderColor: colors.brand,
   },
   inputIcon: {
     marginRight: 10,
@@ -899,15 +1573,9 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 11,
     fontSize: 15,
-    color: colors.textPrimary,
-  },
-  inputError: {
-    borderColor: colors.danger,
-    backgroundColor: colors.surface,
   },
   fieldError: {
     fontSize: 12,
-    color: colors.danger,
     fontWeight: '500',
     marginLeft: 2,
   },
@@ -929,19 +1597,16 @@ const styles = StyleSheet.create({
   largeTitle: {
     fontSize: 31,
     fontWeight: '700',
-    color: colors.textPrimary,
     letterSpacing: -0.7,
   },
   largeSubtitle: {
     fontSize: 14,
-    color: colors.textSecondary,
     lineHeight: 19,
   },
   header: {
     paddingHorizontal: spacing.md,
     paddingTop: 6,
     paddingBottom: 10,
-    backgroundColor: colors.background,
   },
   headerRow: {
     flexDirection: 'row',
@@ -955,12 +1620,10 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 20,
     fontWeight: '700',
-    color: colors.textPrimary,
     letterSpacing: -0.4,
   },
   headerSubtitle: {
     fontSize: 13,
-    color: colors.textSecondary,
   },
   badge: {
     flexDirection: 'row',
@@ -975,13 +1638,11 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '600',
   },
-  sheetOverlay: {
+  sheetRoot: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: colors.overlay,
   },
   sheetContainer: {
-    backgroundColor: colors.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: spacing.md,
@@ -993,7 +1654,6 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4.5,
     borderRadius: radii.full,
-    backgroundColor: colors.borderStrong,
     marginBottom: 4,
   },
   sheetHeader: {
@@ -1004,7 +1664,6 @@ const styles = StyleSheet.create({
   sheetTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: colors.textPrimary,
     letterSpacing: -0.3,
   },
   centerBox: {
@@ -1015,7 +1674,6 @@ const styles = StyleSheet.create({
   },
   centerText: {
     fontSize: 14,
-    color: colors.textSecondary,
     textAlign: 'center',
     lineHeight: 20,
   },
@@ -1023,7 +1681,6 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: radii.full,
-    backgroundColor: colors.brandSurface,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
@@ -1031,7 +1688,6 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 17,
     fontWeight: '700',
-    color: colors.textPrimary,
     textAlign: 'center',
     letterSpacing: -0.2,
   },
@@ -1046,8 +1702,31 @@ const styles = StyleSheet.create({
   skeletonCard: {
     gap: 10,
   },
+  businessSkeletonList: {
+    gap: 16,
+  },
+  businessSkeletonCard: {
+    padding: 0,
+    overflow: 'hidden',
+  },
+  businessSkeletonBody: {
+    padding: 16,
+    gap: 10,
+  },
+  slotSkeletonWrap: {
+    paddingHorizontal: spacing.md,
+    paddingTop: 6,
+    gap: 18,
+  },
+  slotSkeletonGroup: {
+    gap: 10,
+  },
+  slotSkeletonGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
   errorBanner: {
-    backgroundColor: colors.dangerSurface,
     borderRadius: radii.lg,
     padding: spacing.md,
     gap: spacing.sm,
@@ -1059,7 +1738,6 @@ const styles = StyleSheet.create({
   },
   errorBannerText: {
     flex: 1,
-    color: colors.danger,
     fontSize: 13.5,
     fontWeight: '600',
     lineHeight: 19,
@@ -1069,12 +1747,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: radii.full,
-    backgroundColor: colors.white,
     borderWidth: HAIRLINE,
-    borderColor: 'rgba(185, 28, 28, 0.25)',
   },
   errorRetryText: {
-    color: colors.danger,
     fontSize: 12.5,
     fontWeight: '700',
   },

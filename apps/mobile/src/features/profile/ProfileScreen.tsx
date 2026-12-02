@@ -1,19 +1,22 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight2,
   Calendar,
+  Gift,
+  Heart,
   Key,
-  LoginCurve,
   LogoutCurve,
   Note,
   Setting2,
+  TickCircle,
   User,
 } from 'iconsax-react-nativejs';
 import type {
@@ -21,6 +24,7 @@ import type {
   RootStackParamList,
 } from '../../navigation/types';
 import { authApi } from '../../shared/api/authApi';
+import { loyaltyApi } from '../../shared/api/loyaltyApi';
 import { usersApi } from '../../shared/api/usersApi';
 import {
   AnimatedPressable,
@@ -35,12 +39,10 @@ import {
   SectionLabel,
   SettingsRow,
 } from '../../shared/components/ui';
+import { useI18n } from '../../shared/i18n';
 import { useAuthStore } from '../../shared/store/useAuthStore';
-import {
-  colors,
-  spacing,
-  TAB_BAR_BOTTOM_INSET,
-} from '../../shared/theme/tokens';
+import { useTheme } from '../../shared/theme/ThemeProvider';
+import { spacing, TAB_BAR_BOTTOM_INSET } from '../../shared/theme/tokens';
 
 type ProfileNavProp = CompositeNavigationProp<
   BottomTabNavigationProp<CustomerTabParamList, 'ProfileTab'>,
@@ -50,6 +52,8 @@ type ProfileNavProp = CompositeNavigationProp<
 export function ProfileScreen(): React.JSX.Element {
   const navigation = useNavigation<ProfileNavProp>();
   const queryClient = useQueryClient();
+  const { colors } = useTheme();
+  const { t } = useI18n();
 
   const authStatus = useAuthStore((s) => s.status);
   const storedUser = useAuthStore((s) => s.user);
@@ -63,6 +67,26 @@ export function ProfileScreen(): React.JSX.Element {
     queryKey: ['me'],
     queryFn: () => usersApi.getMe(),
     enabled: authStatus === 'authenticated',
+  });
+
+  const loyaltyQuery = useQuery({
+    queryKey: ['myLoyalty'],
+    queryFn: () => loyaltyApi.listMyLoyalty(),
+    enabled: authStatus === 'authenticated',
+  });
+
+  const redeemMutation = useMutation({
+    mutationFn: (businessId: string) => loyaltyApi.redeemReward(businessId),
+    onSuccess: (voucher) => {
+      void queryClient.invalidateQueries({ queryKey: ['myLoyalty'] });
+      Alert.alert(
+        'Đổi ưu đãi thành công!',
+        `Mã giảm giá 50.000đ của bạn là:\n${voucher.code}\n\nNhập mã này ở bước Xác nhận đặt lịch để sử dụng ngay.`,
+      );
+    },
+    onError: (err) => {
+      Alert.alert('Chưa thể đổi ưu đãi', err.message);
+    },
   });
 
   const activeUser = meQuery.data ?? storedUser;
@@ -88,8 +112,11 @@ export function ProfileScreen(): React.JSX.Element {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <LargeTitleHeader title="Tài khoản" />
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+      edges={['top']}
+    >
+      <LargeTitleHeader title={t.profile.title} />
 
       <ScrollView
         contentContainerStyle={styles.container}
@@ -98,27 +125,21 @@ export function ProfileScreen(): React.JSX.Element {
         {authStatus !== 'authenticated' ? (
           <FadeInView delay={0}>
             <Card style={styles.guestCard}>
-              <Text style={styles.guestTitle}>Đăng nhập vào Bookly</Text>
-              <Text style={styles.guestDesc}>
-                Đồng bộ lịch hẹn, lưu hồ sơ cá nhân và nhận thông báo xác nhận
-                từ cửa hàng.
+              <Text style={[styles.guestTitle, { color: colors.textPrimary }]}>
+                {t.profile.guestTitle}
+              </Text>
+              <Text style={[styles.guestDesc, { color: colors.textSecondary }]}>
+                {t.profile.guestDesc}
               </Text>
               <View style={styles.guestActions}>
                 <Button
                   variant="brand"
-                  label="Đăng nhập"
-                  leftIcon={
-                    <LoginCurve
-                      size={18}
-                      color={colors.white}
-                      variant="Linear"
-                    />
-                  }
+                  label={t.profile.login}
                   onPress={() => navigation.navigate('Login')}
                 />
                 <Button
                   variant="secondary"
-                  label="Tạo tài khoản mới"
+                  label={t.profile.register}
                   onPress={() => navigation.navigate('Register')}
                 />
               </View>
@@ -126,25 +147,45 @@ export function ProfileScreen(): React.JSX.Element {
           </FadeInView>
         ) : (
           <>
-            {/* Apple ID Style Profile Card */}
             {activeUser ? (
               <FadeInView delay={0}>
                 <AnimatedPressable
                   onPress={() => navigation.navigate('EditProfile')}
                   accessibilityRole="button"
-                  accessibilityLabel="Chỉnh sửa hồ sơ cá nhân"
+                  accessibilityLabel={t.profile.editProfile}
                 >
                   <Card style={styles.profileBanner}>
-                    <Avatar name={activeUser.fullName} size={60} />
+                    <Avatar
+                      name={activeUser.fullName}
+                      uri={activeUser.avatarUrl}
+                      size={60}
+                    />
                     <View style={styles.bannerInfo}>
-                      <Text style={styles.bannerName} numberOfLines={1}>
+                      <Text
+                        style={[
+                          styles.bannerName,
+                          { color: colors.textPrimary },
+                        ]}
+                        numberOfLines={1}
+                      >
                         {activeUser.fullName}
                       </Text>
-                      <Text style={styles.bannerEmail} numberOfLines={1}>
+                      <Text
+                        style={[
+                          styles.bannerEmail,
+                          { color: colors.textSecondary },
+                        ]}
+                        numberOfLines={1}
+                      >
                         {activeUser.email}
                       </Text>
                       {activeUser.phone ? (
-                        <Text style={styles.bannerPhone}>
+                        <Text
+                          style={[
+                            styles.bannerPhone,
+                            { color: colors.textMuted },
+                          ]}
+                        >
                           {activeUser.phone}
                         </Text>
                       ) : null}
@@ -159,15 +200,108 @@ export function ProfileScreen(): React.JSX.Element {
               </FadeInView>
             ) : null}
 
-            {/* Account Section */}
-            <SectionLabel title="Tài khoản" />
+            {(loyaltyQuery.data ?? []).length > 0 ? (
+              <>
+                <SectionLabel title="Thẻ tích điểm thành viên" />
+                <FadeInView delay={20}>
+                  <View style={styles.loyaltyStack}>
+                    {(loyaltyQuery.data ?? []).map((acc) => (
+                      <Card key={acc.id} style={styles.loyaltyCard}>
+                        <View style={styles.loyaltyHeader}>
+                          <View style={styles.loyaltyTitleCol}>
+                            <View style={styles.loyaltyTitleRow}>
+                              <Gift
+                                size={16}
+                                color={colors.brand}
+                                variant="Bulk"
+                              />
+                              <Text
+                                style={[
+                                  styles.loyaltyBizName,
+                                  { color: colors.textPrimary },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {acc.businessName}
+                              </Text>
+                            </View>
+                            <Text
+                              style={[
+                                styles.loyaltySub,
+                                { color: colors.textMuted },
+                              ]}
+                            >
+                              {acc.stampsCount}/{acc.stampsTarget} tem ·{' '}
+                              {acc.pointsBalance} điểm tích lũy
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.stampsRow}>
+                          {Array.from({ length: acc.stampsTarget }).map(
+                            (_, idx) => {
+                              const filled = idx < acc.stampsCount;
+                              return (
+                                <View
+                                  key={`${acc.id}-st-${idx}`}
+                                  style={[
+                                    styles.stampCircle,
+                                    {
+                                      backgroundColor: filled
+                                        ? colors.brand
+                                        : colors.surfaceMuted,
+                                    },
+                                  ]}
+                                >
+                                  <TickCircle
+                                    size={18}
+                                    color={
+                                      filled ? colors.white : colors.textMuted
+                                    }
+                                    variant={filled ? 'Bold' : 'Linear'}
+                                  />
+                                </View>
+                              );
+                            },
+                          )}
+                        </View>
+
+                        {acc.canRedeemReward ? (
+                          <Button
+                            variant="brand"
+                            label="Đổi 5 tem lấy Voucher 50.000đ"
+                            loading={redeemMutation.isPending}
+                            onPress={() =>
+                              redeemMutation.mutate(acc.businessId)
+                            }
+                          />
+                        ) : (
+                          <Text
+                            style={[
+                              styles.loyaltyHint,
+                              { color: colors.textSecondary },
+                            ]}
+                          >
+                            Hoàn tất thêm{' '}
+                            {Math.max(0, acc.stampsTarget - acc.stampsCount)}{' '}
+                            lượt cắt nữa để nhận mã giảm 50.000đ.
+                          </Text>
+                        )}
+                      </Card>
+                    ))}
+                  </View>
+                </FadeInView>
+              </>
+            ) : null}
+
+            <SectionLabel title={t.profile.accountSection} />
             <FadeInView delay={35}>
               <Card style={styles.groupedCard}>
                 <SettingsRow
                   icon={<User size={18} color={colors.brand} variant="Bulk" />}
                   iconBg={colors.brandSurface}
-                  title="Chỉnh sửa hồ sơ"
-                  subtitle="Họ tên & số điện thoại liên hệ"
+                  title={t.profile.editProfile}
+                  subtitle={t.profile.editProfileSub}
                   onPress={() => navigation.navigate('EditProfile')}
                 />
                 <SettingsRow
@@ -175,8 +309,8 @@ export function ProfileScreen(): React.JSX.Element {
                     <Key size={18} color={colors.secondary} variant="Bulk" />
                   }
                   iconBg={colors.secondarySurface}
-                  title="Đổi mật khẩu & Bảo mật"
-                  subtitle="Cập nhật mật khẩu tài khoản"
+                  title={t.profile.changePassword}
+                  subtitle={t.profile.changePasswordSub}
                   onPress={() => navigation.navigate('ChangePassword')}
                 />
                 <SettingsRow
@@ -184,9 +318,16 @@ export function ProfileScreen(): React.JSX.Element {
                     <Calendar size={18} color={colors.info} variant="Bulk" />
                   }
                   iconBg={colors.infoSurface}
-                  title="Lịch hẹn của tôi"
-                  subtitle="Xem lịch sắp tới và lịch sử"
+                  title={t.profile.myBookings}
+                  subtitle={t.profile.myBookingsSub}
                   onPress={() => navigation.navigate('AppointmentsTab')}
+                />
+                <SettingsRow
+                  icon={<Heart size={18} color="#EF4444" variant="Bulk" />}
+                  iconBg={colors.dangerSurface}
+                  title={t.profile.savedWaitlist}
+                  subtitle={t.profile.savedWaitlistSub}
+                  onPress={() => navigation.navigate('SavedAndWaitlist')}
                   isLast
                 />
               </Card>
@@ -194,8 +335,7 @@ export function ProfileScreen(): React.JSX.Element {
           </>
         )}
 
-        {/* App Settings & Help Section */}
-        <SectionLabel title="Ứng dụng" />
+        <SectionLabel title={t.profile.appSection} />
         <FadeInView delay={70}>
           <Card style={styles.groupedCard}>
             <SettingsRow
@@ -207,22 +347,21 @@ export function ProfileScreen(): React.JSX.Element {
                 />
               }
               iconBg={colors.surfaceMuted}
-              title="Cài đặt"
-              subtitle="Thông báo, giới thiệu ứng dụng & kết nối"
+              title={t.profile.settings}
+              subtitle={t.profile.settingsSub}
               onPress={() => navigation.navigate('Settings')}
             />
             <SettingsRow
               icon={<Note size={18} color={colors.brand} variant="Bulk" />}
               iconBg={colors.brandSurface}
-              title="Trợ giúp & Hỗ trợ"
-              subtitle="Câu hỏi thường gặp & liên hệ Bookly"
+              title={t.profile.help}
+              subtitle={t.profile.helpSub}
               onPress={() => navigation.navigate('HelpSupport')}
               isLast
             />
           </Card>
         </FadeInView>
 
-        {/* Session Sign-Out Row */}
         {authStatus === 'authenticated' ? (
           <FadeInView delay={100}>
             <Card style={styles.groupedCard}>
@@ -231,7 +370,7 @@ export function ProfileScreen(): React.JSX.Element {
                   <LogoutCurve size={18} color={colors.danger} variant="Bulk" />
                 }
                 iconBg={colors.dangerSurface}
-                title="Đăng xuất"
+                title={t.profile.logout}
                 destructive
                 onPress={() => setShowLogoutSheet(true)}
                 isLast
@@ -243,18 +382,17 @@ export function ProfileScreen(): React.JSX.Element {
 
       <BottomSheetModal
         visible={showLogoutSheet}
-        title="Đăng xuất tài khoản"
+        title={t.profile.logoutSheetTitle}
         onClose={() => {
           if (!loggingOut) setShowLogoutSheet(false);
         }}
       >
-        <Text style={styles.sheetDesc}>
-          Chọn đăng xuất trên thiết bị này hoặc thu hồi phiên trên mọi thiết bị
-          đã đăng nhập.
+        <Text style={[styles.sheetDesc, { color: colors.textSecondary }]}>
+          {t.profile.logoutSheetDesc}
         </Text>
         <View style={styles.sheetActions}>
           <Button
-            label="Đăng xuất thiết bị này"
+            label={t.profile.logoutThisDevice}
             variant="secondary"
             loading={loggingOut}
             onPress={() => {
@@ -262,7 +400,7 @@ export function ProfileScreen(): React.JSX.Element {
             }}
           />
           <Button
-            label="Đăng xuất khỏi mọi thiết bị"
+            label={t.profile.logoutAllDevices}
             variant="danger"
             disabled={loggingOut}
             onPress={() => {
@@ -276,7 +414,7 @@ export function ProfileScreen(): React.JSX.Element {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
+  safeArea: { flex: 1 },
   container: {
     paddingHorizontal: spacing.md,
     paddingTop: 4,
@@ -290,12 +428,10 @@ const styles = StyleSheet.create({
   guestTitle: {
     fontSize: 19,
     fontWeight: '700',
-    color: colors.textPrimary,
     letterSpacing: -0.3,
   },
   guestDesc: {
     fontSize: 14,
-    color: colors.textSecondary,
     lineHeight: 20,
   },
   guestActions: {
@@ -312,14 +448,59 @@ const styles = StyleSheet.create({
   bannerName: {
     fontSize: 18,
     fontWeight: '700',
-    color: colors.textPrimary,
     letterSpacing: -0.2,
   },
-  bannerEmail: { fontSize: 14, color: colors.textSecondary },
+  bannerEmail: { fontSize: 14 },
   bannerPhone: {
     fontSize: 13,
-    color: colors.textMuted,
     fontVariant: ['tabular-nums'],
+  },
+  loyaltyStack: {
+    gap: 12,
+  },
+  loyaltyCard: {
+    gap: 12,
+  },
+  loyaltyHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  loyaltyTitleCol: {
+    flex: 1,
+    gap: 2,
+  },
+  loyaltyTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  loyaltyBizName: {
+    flex: 1,
+    fontSize: 15.5,
+    fontWeight: '700',
+  },
+  loyaltySub: {
+    fontSize: 12.5,
+    fontVariant: ['tabular-nums'],
+  },
+  stampsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  stampCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loyaltyHint: {
+    fontSize: 12.5,
+    lineHeight: 18,
   },
   groupedCard: {
     paddingVertical: 4,
@@ -327,7 +508,6 @@ const styles = StyleSheet.create({
   },
   sheetDesc: {
     fontSize: 14,
-    color: colors.textSecondary,
     lineHeight: 20,
   },
   sheetActions: {

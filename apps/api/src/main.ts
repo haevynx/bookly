@@ -22,11 +22,17 @@ async function bootstrap(): Promise<void> {
     .filter(Boolean);
   const swaggerEnabled = configService.get('SWAGGER_ENABLED', { infer: true });
 
-  app.use(helmet());
+  app.getHttpAdapter().getInstance().set('trust proxy', 1);
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
   app.enableCors({
     origin: corsOrigins,
     credentials: true,
   });
+  app.enableShutdownHooks();
 
   configureApp(app);
 
