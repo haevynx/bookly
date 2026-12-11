@@ -19,7 +19,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { TickCircle } from 'iconsax-react-nativejs';
+import { TickCircle } from './Icons';
 import { motionDuration } from '@bookly/design-tokens';
 import { radii, spacing } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';

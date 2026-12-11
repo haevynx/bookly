@@ -9,6 +9,7 @@ import {
   BookingStatus,
   BusinessMemberRole,
   BusinessStatus,
+  type QuickSlotPreview,
 } from '@bookly/shared-types';
 import { isUUID } from 'class-validator';
 import type { PaginatedResult } from '../../common/interceptors/response-transform.interceptor';
@@ -16,6 +17,11 @@ import { calculateDistanceKm, toNumberOrNull } from '../../common/utils/geo.help
 import { resolveEffectiveServicePricing } from '../../common/utils/service-pricing.helper';
 import { slugifyText } from '../../common/utils/slug.helper';
 import { PrismaService } from '../../database/prisma.service';
+import {
+  getLocalDateParts,
+  localDateMinuteToUtc,
+  minutesToHHMM,
+} from '../schedules/utils/timezone.helper';
 import { AddBusinessMemberDto } from './dto/add-business-member.dto';
 import { CreateBranchImageDto } from './dto/create-branch-image.dto';
 import { CreateBranchDto } from './dto/create-branch.dto';
@@ -109,13 +115,14 @@ export class BusinessesService {
           ? [{ name: query.sortOrder }]
           : [{ createdAt: query.sortOrder }];
 
+    const needsFullScan =
+      (sortBy === 'nearest' && hasCoords) || Boolean(query.availableToday);
+
     const [rawItems, total] = await this.prisma.$transaction([
       this.prisma.business.findMany({
         where,
         orderBy,
-        ...(sortBy === 'nearest' && hasCoords
-          ? {}
-          : { skip, take: query.limit }),
+        ...(needsFullScan ? {} : { skip, take: query.limit }),
         select: {
           id: true,
           name: true,
@@ -142,6 +149,8 @@ export class BusinessesService {
               longitude: true,
               timezone: true,
               currency: true,
+              slotIntervalMinutes: true,
+              minAdvanceBookingMinutes: true,
               autoConfirmBookings: true,
               ratingAvg: true,
               reviewCount: true,
@@ -152,6 +161,10 @@ export class BusinessesService {
       this.prisma.business.count({ where }),
     ]);
 
+    const allBranches = rawItems.flatMap((biz) => biz.branches);
+    const quickSlotsByBranchId =
+      await this.computeQuickSlotsForBranches(allBranches);
+
     const enriched = rawItems.map((biz) => {
       const branches = biz.branches.map((branch) => {
         const lat = toNumberOrNull(branch.latitude);
@@ -160,12 +173,18 @@ export class BusinessesService {
           hasCoords && lat !== null && lng !== null
             ? calculateDistanceKm(query.lat!, query.lng!, lat, lng)
             : null;
+        const quick = quickSlotsByBranchId.get(branch.id) ?? {
+          hasAvailableToday: false,
+          nextAvailableSlots: [],
+        };
         return {
           ...branch,
           latitude: lat,
           longitude: lng,
           ratingAvg: Number(branch.ratingAvg),
           distanceKm,
+          hasAvailableToday: quick.hasAvailableToday,
+          nextAvailableSlots: quick.nextAvailableSlots,
         };
       });
 
@@ -174,38 +193,259 @@ export class BusinessesService {
         .filter((d): d is number => d !== null);
       const nearestDistanceKm =
         validDistances.length > 0 ? Math.min(...validDistances) : null;
+      const primaryBranch = branches[0];
+      const hasAvailableToday = branches.some((b) => b.hasAvailableToday);
+      const nextAvailableSlots =
+        branches.find((b) => b.hasAvailableToday)?.nextAvailableSlots ??
+        primaryBranch?.nextAvailableSlots ??
+        [];
 
       return {
         ...biz,
         ratingAvg: Number(biz.ratingAvg),
         nearestDistanceKm,
+        hasAvailableToday,
+        nextAvailableSlots,
         branches,
       };
     });
 
-    const sortedItems =
+    const filtered = query.availableToday
+      ? enriched.filter((b) => b.hasAvailableToday)
+      : enriched;
+
+    const sortedAll =
       sortBy === 'nearest' && hasCoords
-        ? [...enriched]
-            .sort((a, b) => {
-              if (a.nearestDistanceKm === null && b.nearestDistanceKm === null) {
-                return b.ratingAvg - a.ratingAvg;
-              }
-              if (a.nearestDistanceKm === null) return 1;
-              if (b.nearestDistanceKm === null) return -1;
-              return a.nearestDistanceKm - b.nearestDistanceKm;
-            })
-            .slice(skip, skip + query.limit)
-        : enriched;
+        ? [...filtered].sort((a, b) => {
+            if (a.nearestDistanceKm === null && b.nearestDistanceKm === null) {
+              return b.ratingAvg - a.ratingAvg;
+            }
+            if (a.nearestDistanceKm === null) return 1;
+            if (b.nearestDistanceKm === null) return -1;
+            return a.nearestDistanceKm - b.nearestDistanceKm;
+          })
+        : filtered;
+
+    const effectiveTotal = query.availableToday ? sortedAll.length : total;
+    const pagedItems = needsFullScan
+      ? sortedAll.slice(skip, skip + query.limit)
+      : sortedAll;
 
     return {
-      items: sortedItems,
+      items: pagedItems,
       pagination: {
         page: query.page,
         limit: query.limit,
-        total,
-        totalPages: Math.ceil(total / query.limit),
+        total: effectiveTotal,
+        totalPages: Math.ceil(effectiveTotal / query.limit),
       },
     };
+  }
+
+  private async computeQuickSlotsForBranches(
+    branches: Array<{
+      id: string;
+      timezone: string;
+      slotIntervalMinutes: number;
+      minAdvanceBookingMinutes: number;
+    }>,
+  ): Promise<
+    Map<
+      string,
+      { hasAvailableToday: boolean; nextAvailableSlots: QuickSlotPreview[] }
+    >
+  > {
+    const result = new Map<
+      string,
+      { hasAvailableToday: boolean; nextAvailableSlots: QuickSlotPreview[] }
+    >();
+    if (branches.length === 0) return result;
+
+    const now = new Date();
+    const branchIds = branches.map((b) => b.id);
+    const windowEnd = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+
+    const [operatingHours, staffList, activeBookings] = await Promise.all([
+      this.prisma.branchOperatingHour.findMany({
+        where: { branchId: { in: branchIds } },
+      }),
+      this.prisma.staff.findMany({
+        where: {
+          branchId: { in: branchIds },
+          deletedAt: null,
+          isActive: true,
+          isBookable: true,
+        },
+        select: {
+          id: true,
+          branchId: true,
+          schedules: true,
+        },
+      }),
+      this.prisma.booking.findMany({
+        where: {
+          branchId: { in: branchIds },
+          deletedAt: null,
+          status: {
+            in: [
+              BookingStatus.PENDING,
+              BookingStatus.CONFIRMED,
+              BookingStatus.IN_PROGRESS,
+            ],
+          },
+          startAt: { lt: windowEnd },
+          occupiedEndAt: { gt: now },
+        },
+        select: {
+          branchId: true,
+          staffId: true,
+          startAt: true,
+          occupiedEndAt: true,
+        },
+      }),
+    ]);
+
+    const hoursByBranch = new Map<string, typeof operatingHours>();
+    for (const h of operatingHours) {
+      const list = hoursByBranch.get(h.branchId) ?? [];
+      list.push(h);
+      hoursByBranch.set(h.branchId, list);
+    }
+
+    const staffByBranch = new Map<string, typeof staffList>();
+    for (const s of staffList) {
+      const list = staffByBranch.get(s.branchId) ?? [];
+      list.push(s);
+      staffByBranch.set(s.branchId, list);
+    }
+
+    const bookingsByStaff = new Map<string, typeof activeBookings>();
+    for (const bk of activeBookings) {
+      const list = bookingsByStaff.get(bk.staffId) ?? [];
+      list.push(bk);
+      bookingsByStaff.set(bk.staffId, list);
+    }
+
+    const PREVIEW_DURATION_MIN = 30;
+    const MAX_PREVIEW_SLOTS = 4;
+
+    for (const branch of branches) {
+      const tz = branch.timezone || 'Asia/Ho_Chi_Minh';
+      const todayLocal = getLocalDateParts(now, tz);
+      const tomorrowRef = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      const tomorrowLocal = getLocalDateParts(tomorrowRef, tz);
+      const minStartMs =
+        now.getTime() + (branch.minAdvanceBookingMinutes ?? 30) * 60_000;
+      const step = Math.max(15, branch.slotIntervalMinutes || 30);
+
+      const bHours = hoursByBranch.get(branch.id) ?? [];
+      const bStaff = staffByBranch.get(branch.id) ?? [];
+
+      const findSlotsForDay = (
+        dateStr: string,
+        dayOfWeek: number,
+      ): QuickSlotPreview[] => {
+        const dayHours = bHours.find((h) => h.dayOfWeek === dayOfWeek);
+        if (
+          !dayHours ||
+          dayHours.isClosed ||
+          dayHours.openMinute == null ||
+          dayHours.closeMinute == null
+        ) {
+          return [];
+        }
+
+        const workingStaff = bStaff
+          .map((st) => ({
+            id: st.id,
+            sched: st.schedules.find(
+              (sc) => sc.dayOfWeek === dayOfWeek && sc.isWorking,
+            ),
+          }))
+          .filter(
+            (
+              entry,
+            ): entry is {
+              id: string;
+              sched: NonNullable<typeof entry.sched>;
+            } =>
+              Boolean(
+                entry.sched &&
+                  entry.sched.startMinute != null &&
+                  entry.sched.endMinute != null,
+              ),
+          );
+
+        if (workingStaff.length === 0) return [];
+
+        const slots: QuickSlotPreview[] = [];
+        const openMin = dayHours.openMinute;
+        const closeMin = dayHours.closeMinute;
+
+        for (
+          let m = openMin;
+          m + PREVIEW_DURATION_MIN <= closeMin &&
+          slots.length < MAX_PREVIEW_SLOTS;
+          m += step
+        ) {
+          const slotStartUtc = localDateMinuteToUtc(dateStr, m, tz);
+          if (slotStartUtc.getTime() < minStartMs) continue;
+          const slotEndMs =
+            slotStartUtc.getTime() + PREVIEW_DURATION_MIN * 60_000;
+
+          const hasFreeStaff = workingStaff.some(({ id, sched }) => {
+            const stStart = sched.startMinute!;
+            const stEnd = sched.endMinute!;
+            if (m < stStart || m + PREVIEW_DURATION_MIN > stEnd) return false;
+            if (
+              sched.breakStartMinute != null &&
+              sched.breakEndMinute != null &&
+              m < sched.breakEndMinute &&
+              m + PREVIEW_DURATION_MIN > sched.breakStartMinute
+            ) {
+              return false;
+            }
+            const staffBookings = bookingsByStaff.get(id) ?? [];
+            return !staffBookings.some(
+              (bk) =>
+                slotStartUtc.getTime() < bk.occupiedEndAt.getTime() &&
+                slotEndMs > bk.startAt.getTime(),
+            );
+          });
+
+          if (hasFreeStaff) {
+            slots.push({
+              date: dateStr,
+              localStartTime: minutesToHHMM(m),
+              startAt: slotStartUtc.toISOString(),
+            });
+          }
+        }
+        return slots;
+      };
+
+      const todaySlots = findSlotsForDay(
+        todayLocal.dateStr,
+        todayLocal.dayOfWeek,
+      );
+      if (todaySlots.length > 0) {
+        result.set(branch.id, {
+          hasAvailableToday: true,
+          nextAvailableSlots: todaySlots,
+        });
+      } else {
+        const tomorrowSlots = findSlotsForDay(
+          tomorrowLocal.dateStr,
+          tomorrowLocal.dayOfWeek,
+        );
+        result.set(branch.id, {
+          hasAvailableToday: false,
+          nextAvailableSlots: tomorrowSlots,
+        });
+      }
+    }
+
+    return result;
   }
 
   async getPublicBusinessDetail(businessIdOrSlug: string) {
@@ -1101,6 +1341,69 @@ export class BusinessesService {
         updatedAt: true,
       },
     });
+  }
+
+  async adminListBusinesses(params?: { search?: string; status?: string }) {
+    const validStatuses = new Set<string>(Object.values(BusinessStatus));
+    const statusFilter =
+      params?.status && validStatuses.has(params.status)
+        ? (params.status as BusinessStatus)
+        : undefined;
+    const search = params?.search?.trim();
+
+    const rows = await this.prisma.business.findMany({
+      where: {
+        deletedAt: null,
+        ...(statusFilter ? { status: statusFilter } : {}),
+        ...(search
+          ? {
+              OR: [
+                { name: { contains: search, mode: 'insensitive' } },
+                { slug: { contains: search, mode: 'insensitive' } },
+                { owner: { fullName: { contains: search, mode: 'insensitive' } } },
+                { owner: { email: { contains: search, mode: 'insensitive' } } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        category: true,
+        status: true,
+        phone: true,
+        ratingAvg: true,
+        reviewCount: true,
+        createdAt: true,
+        owner: { select: { id: true, fullName: true, email: true } },
+        _count: {
+          select: {
+            branches: { where: { deletedAt: null } },
+            bookings: { where: { deletedAt: null } },
+            staff: { where: { deletedAt: null } },
+          },
+        },
+      },
+    });
+
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      category: row.category,
+      status: row.status,
+      phone: row.phone,
+      ratingAvg: Number(row.ratingAvg),
+      reviewCount: row.reviewCount,
+      owner: row.owner,
+      branchesCount: row._count.branches,
+      bookingsCount: row._count.bookings,
+      staffCount: row._count.staff,
+      createdAt: row.createdAt.toISOString(),
+    }));
   }
 
   // ============================================================================

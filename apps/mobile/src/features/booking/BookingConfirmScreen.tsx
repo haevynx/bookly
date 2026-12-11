@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
+import { Alert } from '../../shared/components/AlertDialog';
 import { Text, TextInput } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -15,16 +15,25 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Card as CardIcon,
   Danger,
+  Gift,
   Location,
   LoginCurve,
+  Magicpen,
   Note,
+  People,
+  ShieldTick,
   TicketDiscount,
   TickCircle,
-} from 'iconsax-react-nativejs';
-import type { VoucherItem, VoucherValidationResult } from '@bookly/shared-types';
+} from '../../shared/components/Icons';
+import type {
+  CustomerPackageItem,
+  VoucherItem,
+  VoucherValidationResult,
+} from '@bookly/shared-types';
 import type { RootStackParamList } from '../../navigation/types';
 import { bookingsApi } from '../../shared/api/bookingsApi';
 import { ApiClientError } from '../../shared/api/httpClient';
+import { packagesApi } from '../../shared/api/packagesApi';
 import { vouchersApi } from '../../shared/api/vouchersApi';
 import {
   AnimatedPressable,
@@ -39,6 +48,7 @@ import {
   ScreenHeader,
   SectionLabel,
   StickyFooterBar,
+  ToggleSwitch,
 } from '../../shared/components/ui';
 import { useI18n } from '../../shared/i18n';
 import { useAuthStore } from '../../shared/store/useAuthStore';
@@ -81,6 +91,7 @@ export function BookingConfirmScreen({ navigation }: Props): React.JSX.Element {
   const { t } = useI18n();
   const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const authStatus = useAuthStore((s) => s.status);
+  const currentUser = useAuthStore((s) => s.user);
   const branch = useBookingDraftStore((s) => s.branch);
   const selectedServices = useBookingDraftStore((s) => s.selectedServices);
   const selectedStaff = useBookingDraftStore((s) => s.selectedStaff);
@@ -91,6 +102,11 @@ export function BookingConfirmScreen({ navigation }: Props): React.JSX.Element {
   const resetDraft = useBookingDraftStore((s) => s.resetDraft);
 
   const [customerNote, setCustomerNote] = useState('');
+  const [bookingForSomeoneElse, setBookingForSomeoneElse] = useState(false);
+  const [bookedForName, setBookedForName] = useState('');
+  const [bookedForPhone, setBookedForPhone] = useState('');
+  const [selectedPackage, setSelectedPackage] =
+    useState<CustomerPackageItem | null>(null);
   const [voucherInput, setVoucherInput] = useState('');
   const [appliedVoucher, setAppliedVoucher] =
     useState<VoucherValidationResult | null>(null);
@@ -106,6 +122,25 @@ export function BookingConfirmScreen({ navigation }: Props): React.JSX.Element {
     enabled: Boolean(branch?.id),
   });
 
+  const usablePackagesQuery = useQuery({
+    queryKey: ['myPackages', branch?.businessId, 'usable'],
+    queryFn: () =>
+      packagesApi.listMyPackages({
+        businessId: branch!.businessId,
+        usableOnly: true,
+      }),
+    enabled: Boolean(authStatus === 'authenticated' && branch?.businessId),
+  });
+
+  const styleProfileText = useMemo(() => {
+    const parts = [
+      currentUser?.hairType ? `Chất tóc: ${currentUser.hairType}` : null,
+      currentUser?.styleNote ? currentUser.styleNote : null,
+      currentUser?.allergyNote ? `Lưu ý: ${currentUser.allergyNote}` : null,
+    ].filter(Boolean);
+    return parts.join(' · ');
+  }, [currentUser?.allergyNote, currentUser?.hairType, currentUser?.styleNote]);
+
   const validateVoucherMutation = useMutation({
     mutationFn: (code: string) =>
       vouchersApi.validateVoucher({
@@ -114,8 +149,9 @@ export function BookingConfirmScreen({ navigation }: Props): React.JSX.Element {
         subtotalAmount: estimatedTotal,
       }),
     onSuccess: (res) => {
+      setSelectedPackage(null);
       setAppliedVoucher(res);
-      setVoucherInput(res.voucher.code);
+      setVoucherInput('');
       setVoucherError(null);
     },
     onError: (err) => {
@@ -125,22 +161,44 @@ export function BookingConfirmScreen({ navigation }: Props): React.JSX.Element {
   });
 
   const createBookingMutation = useMutation({
-    mutationFn: () =>
-      bookingsApi.createBooking(
+    mutationFn: () => {
+      if (bookingForSomeoneElse && bookedForName.trim().length < 2) {
+        throw new Error('Vui lòng nhập họ tên người đến sử dụng dịch vụ.');
+      }
+      if (
+        bookingForSomeoneElse &&
+        bookedForPhone.trim().length > 0 &&
+        !/^\+?[0-9]{9,15}$/.test(bookedForPhone.trim())
+      ) {
+        throw new Error('Số điện thoại người thân phải gồm 9–15 chữ số.');
+      }
+      return bookingsApi.createBooking(
         {
           branchId: branch!.id,
           serviceIds: selectedServices.map((s) => s.id),
           staffId: selectedStaff?.id ?? null,
           startAt: selectedSlot!.startAt,
           ...(customerNote.trim() ? { customerNote: customerNote.trim() } : {}),
-          ...(appliedVoucher
-            ? { voucherCode: appliedVoucher.voucher.code }
+          ...(selectedPackage
+            ? { customerPackageId: selectedPackage.id }
+            : appliedVoucher
+              ? { voucherCode: appliedVoucher.voucher.code }
+              : {}),
+          ...(bookingForSomeoneElse && bookedForName.trim()
+            ? {
+                bookedForName: bookedForName.trim(),
+                ...(bookedForPhone.trim()
+                  ? { bookedForPhone: bookedForPhone.trim() }
+                  : {}),
+              }
             : {}),
         },
         idempotencyKey,
-      ),
+      );
+    },
     onSuccess: (booking) => {
       void queryClient.invalidateQueries({ queryKey: ['myBookings'] });
+      void queryClient.invalidateQueries({ queryKey: ['myPackages'] });
       void queryClient.invalidateQueries({ queryKey: ['availability'] });
       void queryClient.invalidateQueries({ queryKey: ['notifications'] });
       resetDraft();
@@ -187,8 +245,11 @@ export function BookingConfirmScreen({ navigation }: Props): React.JSX.Element {
   const estimatedDuration =
     selectedStaff?.estimatedTotalDurationMinutes ??
     selectedServices.reduce((sum, s) => sum + s.effectiveDurationMinutes, 0);
-  const discountAmount = appliedVoucher?.discountAmount ?? 0;
+  const discountAmount = selectedPackage
+    ? estimatedTotal
+    : (appliedVoucher?.discountAmount ?? 0);
   const finalTotal = Math.max(0, estimatedTotal - discountAmount);
+  const usablePackages = usablePackagesQuery.data ?? [];
 
   const nonConflictError =
     createBookingMutation.error &&
@@ -260,7 +321,22 @@ export function BookingConfirmScreen({ navigation }: Props): React.JSX.Element {
                 </View>
               ))}
               <View style={styles.divider} />
-              {appliedVoucher ? (
+              {selectedPackage ? (
+                <>
+                  <View style={styles.infoRow}>
+                    <Text style={styles.label}>Tạm tính</Text>
+                    <Text style={styles.value}>{formatVnd(estimatedTotal)}</Text>
+                  </View>
+                  <View style={styles.infoRow}>
+                    <Text style={styles.discountLabel}>
+                      Gói liệu trình ({selectedPackage.packageName})
+                    </Text>
+                    <Text style={styles.discountValue}>
+                      -{formatVnd(discountAmount)}
+                    </Text>
+                  </View>
+                </>
+              ) : appliedVoucher ? (
                 <>
                   <View style={styles.infoRow}>
                     <Text style={styles.label}>Tạm tính</Text>
@@ -285,11 +361,87 @@ export function BookingConfirmScreen({ navigation }: Props): React.JSX.Element {
               <View style={styles.paymentRow}>
                 <CardIcon size={14} color={colors.textMuted} variant="Linear" />
                 <Text style={styles.paymentHint}>
-                  Thanh toán trực tiếp tại cửa hàng sau khi sử dụng dịch vụ.
+                  {selectedPackage
+                    ? 'Trừ 1 buổi trực tiếp từ gói liệu trình của bạn (hoàn lại nếu hủy hợp lệ).'
+                    : 'Thanh toán trực tiếp tại cửa hàng sau khi sử dụng dịch vụ.'}
+                </Text>
+              </View>
+              <View style={styles.paymentRow}>
+                <ShieldTick size={14} color={colors.success} variant="Bold" />
+                <Text style={styles.paymentHint}>
+                  Miễn phí đổi hoặc hủy lịch trước giờ hẹn theo quy định cửa hàng.
                 </Text>
               </View>
             </Card>
           </FadeInView>
+
+          {usablePackages.length > 0 ? (
+            <>
+              <SectionLabel
+                title="Gói liệu trình & Thẻ buổi"
+                trailing={`${usablePackages.length} gói khả dụng`}
+              />
+              <FadeInView delay={60}>
+                <Card style={styles.voucherCard}>
+                  {usablePackages.map((pkg) => {
+                    const isPicked = selectedPackage?.id === pkg.id;
+                    return (
+                      <AnimatedPressable
+                        key={pkg.id}
+                        style={[
+                          styles.pkgRow,
+                          isPicked && styles.pkgRowSelected,
+                        ]}
+                        onPress={() => {
+                          if (isPicked) {
+                            setSelectedPackage(null);
+                          } else {
+                            setAppliedVoucher(null);
+                            setVoucherError(null);
+                            setSelectedPackage(pkg);
+                          }
+                        }}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isPicked }}
+                      >
+                        <View style={styles.pkgIconBox}>
+                          <Gift
+                            size={18}
+                            color={isPicked ? colors.white : colors.brand}
+                            variant="Bold"
+                          />
+                        </View>
+                        <View style={styles.pkgInfo}>
+                          <Text style={styles.pkgName} numberOfLines={1}>
+                            {pkg.packageName}
+                          </Text>
+                          <Text style={styles.pkgSub}>
+                            Còn {pkg.remainingSessions}/{pkg.totalSessions} buổi ·
+                            Trừ 1 buổi cho đơn này
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.pkgBadge,
+                            isPicked && styles.pkgBadgeActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.pkgBadgeText,
+                              isPicked && styles.pkgBadgeTextActive,
+                            ]}
+                          >
+                            {isPicked ? 'Đang dùng' : 'Dùng'}
+                          </Text>
+                        </View>
+                      </AnimatedPressable>
+                    );
+                  })}
+                </Card>
+              </FadeInView>
+            </>
+          ) : null}
 
           <SectionLabel
             title={t.bookingFlow.voucherSection}
@@ -301,30 +453,20 @@ export function BookingConfirmScreen({ navigation }: Props): React.JSX.Element {
           />
           <FadeInView delay={70}>
             <Card style={styles.voucherCard}>
-              {appliedVoucher ? (
-                <View style={styles.appliedBanner}>
-                  <View style={styles.appliedIconCircle}>
-                    <TickCircle
-                      size={20}
-                      color={colors.success}
-                      variant="Bold"
-                    />
-                  </View>
-                  <View style={styles.appliedTextCol}>
-                    <View style={styles.appliedTitleRow}>
-                      <Text style={styles.appliedCode}>
-                        {appliedVoucher.voucher.code}
-                      </Text>
-                      <View style={styles.appliedSavingPill}>
-                        <Text style={styles.appliedSavingText}>
-                          -{formatVnd(discountAmount)}
-                        </Text>
-                      </View>
-                    </View>
-                    <Text style={styles.appliedDesc} numberOfLines={1}>
-                      {appliedVoucher.voucher.title}
-                    </Text>
-                  </View>
+              {/* Compact Promo Input (or slim applied bar only for custom/manual codes not listed below) */}
+              {appliedVoucher &&
+              !(branchVouchersQuery.data ?? []).some(
+                (v) => v.code === appliedVoucher.voucher.code,
+              ) ? (
+                <View style={styles.appliedCompactBar}>
+                  <TickCircle size={18} color={colors.success} variant="Bold" />
+                  <Text style={styles.appliedCompactText} numberOfLines={1}>
+                    Đã áp dụng{' '}
+                    <Text style={styles.appliedCompactCode}>
+                      {appliedVoucher.voucher.code}
+                    </Text>{' '}
+                    (−{formatVnd(discountAmount)})
+                  </Text>
                   <AnimatedPressable
                     onPress={() => {
                       setAppliedVoucher(null);
@@ -352,7 +494,7 @@ export function BookingConfirmScreen({ navigation }: Props): React.JSX.Element {
                       setVoucherInput(txt.toUpperCase());
                       if (voucherError) setVoucherError(null);
                     }}
-                    placeholder="Nhập mã khuyến mãi..."
+                    placeholder="Nhập mã khác (VD: WELCOME20)..."
                     placeholderTextColor={colors.textMuted}
                     autoCapitalize="characters"
                     autoCorrect={false}
@@ -409,115 +551,168 @@ export function BookingConfirmScreen({ navigation }: Props): React.JSX.Element {
               ) : null}
 
               {(branchVouchersQuery.data ?? []).length > 0 ? (
-                <View style={styles.ticketListSection}>
-                  <Text style={styles.ticketSectionHeading}>
-                    Ưu đãi của cửa hàng
-                  </Text>
-                  <View style={styles.ticketList}>
-                    {(branchVouchersQuery.data ?? []).map((v) => {
-                      const isSelected = appliedVoucher?.voucher.code === v.code;
-                      const isEligible = estimatedTotal >= v.minOrderAmount;
-                      const stub = formatVoucherStub(v);
-                      const shortfall = Math.max(
-                        0,
-                        v.minOrderAmount - estimatedTotal,
-                      );
+                <View style={styles.ticketList}>
+                  {(branchVouchersQuery.data ?? []).map((v) => {
+                    const isSelected = appliedVoucher?.voucher.code === v.code;
+                    const isEligible = estimatedTotal >= v.minOrderAmount;
+                    const stub = formatVoucherStub(v);
+                    const shortfall = Math.max(
+                      0,
+                      v.minOrderAmount - estimatedTotal,
+                    );
 
-                      return (
-                        <AnimatedPressable
-                          key={v.id}
-                          scaleTo={0.985}
-                          disabled={!isEligible && !isSelected}
-                          onPress={() => {
-                            if (isSelected) {
-                              setAppliedVoucher(null);
-                              setVoucherInput('');
-                              setVoucherError(null);
-                            } else {
-                              validateVoucherMutation.mutate(v.code);
-                            }
-                          }}
-                          style={[
-                            styles.ticketCard,
-                            isSelected && styles.ticketCardSelected,
-                            !isEligible && !isSelected && styles.ticketCardMuted,
-                          ]}
-                        >
+                    return (
+                      <AnimatedPressable
+                        key={v.id}
+                        scaleTo={0.985}
+                        disabled={!isEligible && !isSelected}
+                        onPress={() => {
+                          if (isSelected) {
+                            setAppliedVoucher(null);
+                            setVoucherInput('');
+                            setVoucherError(null);
+                          } else {
+                            validateVoucherMutation.mutate(v.code);
+                          }
+                        }}
+                        style={[
+                          styles.couponCard,
+                          isSelected && styles.couponCardSelected,
+                          !isEligible && !isSelected && styles.couponCardMuted,
+                        ]}
+                      >
+                        {/* Top Header: Discount Badge + Code + Action */}
+                        <View style={styles.couponTopRow}>
                           <View
                             style={[
-                              styles.ticketStub,
-                              isSelected && styles.ticketStubSelected,
+                              styles.couponAmountBadge,
+                              isSelected && styles.couponAmountBadgeSelected,
                             ]}
                           >
                             <Text
                               style={[
-                                styles.ticketStubValue,
-                                isSelected && styles.ticketStubValueSelected,
+                                styles.couponAmountText,
+                                isSelected && styles.couponAmountTextSelected,
                               ]}
-                              numberOfLines={1}
-                              adjustsFontSizeToFit
                             >
                               {stub.headline}
                             </Text>
-                            <Text
-                              style={[
-                                styles.ticketStubCaption,
-                                isSelected && styles.ticketStubCaptionSelected,
-                              ]}
-                              numberOfLines={1}
-                            >
+                          </View>
+
+                          <View style={styles.couponCodeCol}>
+                            <Text style={styles.couponCode} numberOfLines={1}>
+                              {v.code}
+                            </Text>
+                            <Text style={styles.couponCaption} numberOfLines={1}>
                               {stub.caption}
                             </Text>
                           </View>
 
-                          <View style={styles.ticketBody}>
-                            <Text style={styles.ticketCode} numberOfLines={1}>
-                              {v.code}
-                            </Text>
-                            <Text style={styles.ticketTitle} numberOfLines={1}>
-                              {v.title}
-                            </Text>
-                            {v.minOrderAmount > 0 ? (
-                              <Text
-                                style={[
-                                  styles.ticketCondition,
-                                  !isEligible && styles.ticketConditionWarn,
-                                ]}
-                                numberOfLines={1}
-                              >
-                                {isEligible
-                                  ? `Đơn từ ${formatVnd(v.minOrderAmount)}`
-                                  : `Thiếu ${formatVnd(shortfall)} để dùng`}
-                              </Text>
-                            ) : null}
-                          </View>
-
-                          <View style={styles.ticketActionWrap}>
-                            {isSelected ? (
-                              <View style={styles.ticketSelectedPill}>
+                          {isSelected ? (
+                            <View style={styles.couponSelectedGroup}>
+                              <View style={styles.couponAppliedBadge}>
                                 <TickCircle
                                   size={14}
                                   color={colors.success}
                                   variant="Bold"
                                 />
-                                <Text style={styles.ticketSelectedText}>
-                                  Đã chọn
+                                <Text style={styles.couponAppliedText}>
+                                  Đã dùng
                                 </Text>
                               </View>
-                            ) : isEligible ? (
-                              <View style={styles.ticketUsePill}>
-                                <Text style={styles.ticketUseText}>Dùng</Text>
-                              </View>
+                            </View>
+                          ) : isEligible ? (
+                            <View style={styles.couponUsePill}>
+                              <Text style={styles.couponUseText}>Áp dụng</Text>
+                            </View>
+                          ) : (
+                            <Text style={styles.couponDisabledText}>
+                              Chưa đủ
+                            </Text>
+                          )}
+                        </View>
+
+                        {/* Authentic Perforated Divider with Left & Right Semicircle Cutouts */}
+                        <View style={styles.couponPerforationRow}>
+                          <View style={styles.couponNotchLeft} />
+                          <View style={styles.couponDashedLine} />
+                          <View style={styles.couponNotchRight} />
+                        </View>
+
+                        {/* Bottom Full-Width Details (Zero Clipping) */}
+                        <View style={styles.couponBottomRow}>
+                          <Text style={styles.couponTitle} numberOfLines={2}>
+                            {v.title}
+                          </Text>
+                          <View style={styles.couponMetaRow}>
+                            {v.minOrderAmount > 0 ? (
+                              <Text
+                                style={[
+                                  styles.couponCondition,
+                                  !isEligible && styles.couponConditionWarn,
+                                ]}
+                              >
+                                {isEligible
+                                  ? `Đơn từ ${formatVnd(v.minOrderAmount)}`
+                                  : `Cần thêm ${formatVnd(shortfall)}`}
+                              </Text>
                             ) : (
-                              <Text style={styles.ticketDisabledText}>
-                                Chưa đủ
+                              <Text style={styles.couponCondition}>
+                                Áp dụng mọi đơn hàng
                               </Text>
                             )}
+                            {isSelected ? (
+                              <Text style={styles.couponRemoveHint}>
+                                Chạm để gỡ
+                              </Text>
+                            ) : null}
                           </View>
-                        </AnimatedPressable>
-                      );
-                    })}
+                        </View>
+                      </AnimatedPressable>
+                    );
+                  })}
+                </View>
+              ) : null}
+            </Card>
+          </FadeInView>
+
+          <SectionLabel title="Người đến sử dụng dịch vụ" />
+          <FadeInView delay={80}>
+            <Card style={styles.card}>
+              <View style={styles.guestToggleRow}>
+                <View style={styles.guestToggleLeft}>
+                  <People size={18} color={colors.brand} variant="Bulk" />
+                  <View style={styles.flex}>
+                    <Text style={styles.guestToggleTitle}>
+                      Đặt hộ người thân / bạn bè
+                    </Text>
+                    <Text style={styles.guestToggleSub}>
+                      Tiệm sẽ đón tiếp đúng tên người đến thay bạn
+                    </Text>
                   </View>
+                </View>
+                <ToggleSwitch
+                  value={bookingForSomeoneElse}
+                  onValueChange={setBookingForSomeoneElse}
+                  accessibilityLabel="Đặt hộ người thân / bạn bè"
+                />
+              </View>
+
+              {bookingForSomeoneElse ? (
+                <View style={styles.guestInputs}>
+                  <InputField
+                    label="Họ tên người đến *"
+                    value={bookedForName}
+                    onChangeText={setBookedForName}
+                    placeholder="VD: Nguyễn Minh Quân"
+                  />
+                  <InputField
+                    label="Số điện thoại người đến (tùy chọn)"
+                    value={bookedForPhone}
+                    onChangeText={setBookedForPhone}
+                    keyboardType="phone-pad"
+                    placeholder="0909123456"
+                  />
                 </View>
               ) : null}
             </Card>
@@ -526,6 +721,19 @@ export function BookingConfirmScreen({ navigation }: Props): React.JSX.Element {
           <SectionLabel title={t.bookingFlow.noteSection} />
           <FadeInView delay={90}>
             <Card style={styles.card}>
+              {styleProfileText ? (
+                <AnimatedPressable
+                  style={styles.styleAutofillPill}
+                  onPress={() => setCustomerNote(styleProfileText)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Điền tự động từ hồ sơ gu cá nhân"
+                >
+                  <Magicpen size={14} color={colors.brand} variant="Bold" />
+                  <Text style={styles.styleAutofillText} numberOfLines={1}>
+                    Điền nhanh từ Hồ sơ gu cá nhân của bạn
+                  </Text>
+                </AnimatedPressable>
+              ) : null}
               <InputField
                 label="Lời nhắn cho chuyên viên (tùy chọn)"
                 leftIcon={
@@ -662,11 +870,12 @@ const createStyles = (colors: AppColorPalette, isDark: boolean) =>
   promoApplyTextIdle: {
     color: colors.textMuted,
   },
-  appliedBanner: {
+  appliedCompactBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    padding: 12,
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderRadius: 14,
     backgroundColor: colors.successSurface,
     borderWidth: 1,
@@ -674,48 +883,18 @@ const createStyles = (colors: AppColorPalette, isDark: boolean) =>
       ? 'rgba(52, 211, 153, 0.28)'
       : 'rgba(21, 128, 61, 0.18)',
   },
-  appliedIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  appliedTextCol: {
+  appliedCompactText: {
     flex: 1,
-    gap: 2,
-  },
-  appliedTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  appliedCode: {
-    fontSize: 14.5,
-    fontWeight: '700',
+    fontSize: 13,
     color: colors.textPrimary,
-    letterSpacing: 0.2,
   },
-  appliedSavingPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 999,
-    backgroundColor: colors.surface,
-  },
-  appliedSavingText: {
-    fontSize: 11.5,
+  appliedCompactCode: {
     fontWeight: '700',
     color: colors.success,
-    fontVariant: ['tabular-nums'],
-  },
-  appliedDesc: {
-    fontSize: 12,
-    color: colors.textSecondary,
   },
   removeVoucherPill: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 999,
     backgroundColor: colors.surface,
   },
@@ -739,128 +918,245 @@ const createStyles = (colors: AppColorPalette, isDark: boolean) =>
     color: colors.danger,
     fontWeight: '600',
   },
-  ticketListSection: {
-    gap: 8,
-  },
-  ticketSectionHeading: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textMuted,
-    letterSpacing: 0.1,
-  },
   ticketList: {
-    gap: 8,
+    gap: 10,
   },
-  ticketCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 14,
-    backgroundColor: colors.surface,
+  couponCard: {
+    borderRadius: 16,
+    backgroundColor: isDark ? '#201D1A' : '#FAF8F5',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: isDark ? '#322D28' : '#E7E2DA',
     overflow: 'hidden',
-    minHeight: 72,
   },
-  ticketCardSelected: {
+  couponCardSelected: {
     borderColor: colors.brand,
     borderWidth: 1.5,
-    backgroundColor: isDark ? 'rgba(214, 100, 57, 0.08)' : '#FFFBF9',
+    backgroundColor: isDark ? 'rgba(214, 100, 57, 0.10)' : '#FFF9F6',
   },
-  ticketCardMuted: {
-    opacity: 0.58,
+  couponCardMuted: {
+    opacity: 0.56,
   },
-  ticketStub: {
-    width: 82,
-    alignSelf: 'stretch',
-    backgroundColor: colors.brandSurface,
+  couponTopRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-    paddingVertical: 10,
-    borderRightWidth: 1,
-    borderRightColor: isDark
-      ? 'rgba(214, 100, 57, 0.25)'
-      : 'rgba(196, 85, 45, 0.16)',
-    borderStyle: 'dashed',
-    gap: 2,
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 10,
   },
-  ticketStubSelected: {
+  couponAmountBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: colors.brandSurface,
+  },
+  couponAmountBadgeSelected: {
     backgroundColor: colors.brand,
-    borderRightColor: 'transparent',
   },
-  ticketStubValue: {
-    fontSize: 15.5,
+  couponAmountText: {
+    fontSize: 15,
     fontWeight: '800',
     color: colors.brand,
     fontVariant: ['tabular-nums'],
   },
-  ticketStubValueSelected: {
+  couponAmountTextSelected: {
     color: colors.white,
   },
-  ticketStubCaption: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: colors.textSecondary,
-  },
-  ticketStubCaptionSelected: {
-    color: 'rgba(255, 255, 255, 0.86)',
-  },
-  ticketBody: {
+  couponCodeCol: {
     flex: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 11,
-    gap: 2,
+    gap: 1,
   },
-  ticketCode: {
-    fontSize: 13.5,
+  couponCode: {
+    fontSize: 14.5,
     fontWeight: '700',
     color: colors.textPrimary,
-    letterSpacing: 0.2,
+    letterSpacing: 0.3,
   },
-  ticketTitle: {
-    fontSize: 12,
-    color: colors.textSecondary,
-  },
-  ticketCondition: {
+  couponCaption: {
     fontSize: 11,
     color: colors.textMuted,
-    marginTop: 1,
   },
-  ticketConditionWarn: {
-    color: colors.warning,
-    fontWeight: '600',
+  couponSelectedGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
-  ticketActionWrap: {
-    paddingRight: 11,
+  couponAppliedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: colors.successSurface,
   },
-  ticketUsePill: {
+  couponAppliedText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.success,
+  },
+  couponUsePill: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
     backgroundColor: colors.brandSurface,
   },
-  ticketUseText: {
+  couponUseText: {
     fontSize: 12,
     fontWeight: '700',
     color: colors.brand,
   },
-  ticketSelectedPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: colors.successSurface,
-  },
-  ticketSelectedText: {
+  couponDisabledText: {
     fontSize: 11.5,
-    fontWeight: '700',
-    color: colors.success,
-  },
-  ticketDisabledText: {
-    fontSize: 11,
     fontWeight: '600',
     color: colors.textMuted,
+  },
+  couponPerforationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 14,
+    position: 'relative',
+  },
+  couponNotchLeft: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    marginLeft: -8,
+    backgroundColor: colors.surface,
+    borderRightWidth: 1,
+    borderColor: isDark ? '#322D28' : '#E7E2DA',
+  },
+  couponNotchRight: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    marginRight: -8,
+    backgroundColor: colors.surface,
+    borderLeftWidth: 1,
+    borderColor: isDark ? '#322D28' : '#E7E2DA',
+  },
+  couponDashedLine: {
+    flex: 1,
+    height: 1,
+    borderTopWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(22,21,20,0.12)',
+    marginHorizontal: 6,
+  },
+  couponBottomRow: {
+    paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 12,
+    gap: 4,
+  },
+  couponTitle: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: colors.textPrimary,
+    lineHeight: 19,
+  },
+  couponMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  couponCondition: {
+    fontSize: 12,
+    color: colors.textSecondary,
+  },
+  couponConditionWarn: {
+    color: colors.warning,
+    fontWeight: '600',
+  },
+  couponRemoveHint: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  pkgRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: isDark ? '#322D28' : '#E7E2DA',
+    backgroundColor: isDark ? '#1A1816' : '#FBF8F3',
+  },
+  pkgRowSelected: {
+    borderColor: colors.brand,
+    backgroundColor: colors.brandSurface,
+  },
+  pkgIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: isDark ? '#2B241E' : '#F6E8DD',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pkgInfo: { flex: 1, gap: 2 },
+  pkgName: { fontSize: 14, fontWeight: '700', color: colors.textPrimary },
+  pkgSub: { fontSize: 12, color: colors.textSecondary },
+  pkgBadge: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: colors.surfaceMuted,
+  },
+  pkgBadgeActive: {
+    backgroundColor: colors.brand,
+  },
+  pkgBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  pkgBadgeTextActive: {
+    color: colors.white,
+  },
+  guestToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  guestToggleLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  guestToggleTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  guestToggleSub: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 1,
+  },
+  guestInputs: {
+    gap: 10,
+    marginTop: 4,
+    paddingTop: 10,
+    borderTopWidth: HAIRLINE,
+    borderTopColor: colors.separator,
+  },
+  styleAutofillPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: colors.brandSurface,
+    alignSelf: 'flex-start',
+  },
+  styleAutofillText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: colors.brand,
   },
 });

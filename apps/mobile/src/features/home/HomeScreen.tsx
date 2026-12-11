@@ -16,6 +16,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDown2,
   ArrowRight2,
+  Clock,
   Drop,
   Element3,
   Flash,
@@ -23,16 +24,19 @@ import {
   LoginCurve,
   Magicpen,
   MagicStar,
+  Routing2,
   Scissor,
   SearchNormal1,
   Shop,
   Star1,
-} from 'iconsax-react-nativejs';
-import { BusinessCategory } from '@bookly/shared-types';
+  TicketDiscount,
+} from '../../shared/components/Icons';
+import { BookingStatus, BusinessCategory } from '@bookly/shared-types';
 import type {
   CustomerTabParamList,
   RootStackParamList,
 } from '../../navigation/types';
+import { bookingsApi } from '../../shared/api/bookingsApi';
 import { businessesApi } from '../../shared/api/businessesApi';
 import type { PublicBusinessItem } from '../../shared/api/types';
 import {
@@ -66,15 +70,31 @@ import {
   spacing,
   TAB_BAR_BOTTOM_INSET,
 } from '../../shared/theme/tokens';
-import { formatCategoryLabel } from '../../shared/utils/format';
+import { formatCategoryLabel, formatIsoDateTime } from '../../shared/utils/format';
 import { formatDistanceKm, resolveReferenceCoords } from '../../shared/utils/geo';
 import {
   getCurrentDevicePosition,
+  isWithinMeters,
   reverseGeocodePosition,
 } from '../../shared/utils/gps';
 import { requestNotificationPermission } from '../../shared/utils/permissions';
-import { formatAreaLabel } from '../../shared/utils/maps';
+import { formatAreaLabel, promptOpenMaps } from '../../shared/utils/maps';
 import { resolveEditorialCover } from '../../shared/utils/media';
+import { saveOfflineBookings } from '../../shared/storage/offlineBookingCache';
+
+function formatCountdownLabel(startAtIso: string): string {
+  const diffMs = new Date(startAtIso).getTime() - Date.now();
+  if (diffMs <= 0) return 'Đang diễn ra';
+  const totalMins = Math.floor(diffMs / 60_000);
+  if (totalMins < 60) return `Còn ${totalMins} phút`;
+  const hours = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  if (hours < 24) {
+    return mins > 0 ? `Còn ${hours} giờ ${mins} phút` : `Còn ${hours} giờ`;
+  }
+  const days = Math.floor(hours / 24);
+  return `Còn ${days} ngày nữa`;
+}
 
 type HomeNavProp = CompositeNavigationProp<
   BottomTabNavigationProp<CustomerTabParamList, 'HomeTab'>,
@@ -157,59 +177,70 @@ export function HomeScreen(): React.JSX.Element {
   const { colors } = useTheme();
   const { t, language } = useI18n();
   const user = useAuthStore((s) => s.user);
+  const authStatus = useAuthStore((s) => s.status);
   const selectedCity = useAppStore((s) => s.selectedCity);
   const selectedDistrict = useAppStore((s) => s.selectedDistrict);
   const gpsLocation = useAppStore((s) => s.gpsLocation);
-  const hasAttemptedAutoGps = useAppStore((s) => s.hasAttemptedAutoGps);
+  const hydrated = useAppStore((s) => s.hydrated);
   const setSelectedLocation = useAppStore((s) => s.setSelectedLocation);
-  const setGpsLocation = useAppStore((s) => s.setGpsLocation);
-  const markAutoGpsAttempted = useAppStore((s) => s.markAutoGpsAttempted);
   const setPendingSearchPreset = useAppStore((s) => s.setPendingSearchPreset);
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [autoLocating, setAutoLocating] = useState(false);
   const [manualRefreshing, setManualRefreshing] = useState(false);
 
-  // Automatically request GPS permission & resolve current neighborhood once on launch
+  // Wait for persisted preferences hydration, then resolve/refresh GPS once per launch.
+  // Note: Read `hasAttemptedAutoGps` imperatively via getState() so flipping it
+  // does NOT re-trigger this effect's cleanup and cancel the in-flight GPS request.
   useEffect(() => {
-    if (hasAttemptedAutoGps || gpsLocation) return;
-    markAutoGpsAttempted();
-    let cancelled = false;
+    if (!hydrated) return;
+    const store = useAppStore.getState();
+    if (store.hasAttemptedAutoGps) return;
+    store.markAutoGpsAttempted();
+
+    let active = true;
+    const existingGps = store.gpsLocation;
 
     void (async () => {
-      setAutoLocating(true);
-      const res = await getCurrentDevicePosition();
-      if (!cancelled && res.ok) {
-        const place = await reverseGeocodePosition(
-          res.position.lat,
-          res.position.lng,
-          language,
-        );
-        if (!cancelled && !useAppStore.getState().gpsLocation) {
-          setGpsLocation({
-            lat: res.position.lat,
-            lng: res.position.lng,
-            label: place.label,
-            fullAddress: place.fullAddress,
-          });
-        }
+      if (!existingGps) {
+        setAutoLocating(true);
       }
-      if (!cancelled) {
-        setAutoLocating(false);
-        // Prompt notification permission sequentially after GPS so OS dialogs never collide
-        await requestNotificationPermission({ promptSettingsOnDeny: false });
+
+      try {
+        const res = await getCurrentDevicePosition();
+        if (active && res.ok) {
+          const latestGps = useAppStore.getState().gpsLocation;
+          const movedEnough =
+            !latestGps || !isWithinMeters(res.position, latestGps, 250);
+
+          if (movedEnough) {
+            const place = await reverseGeocodePosition(
+              res.position.lat,
+              res.position.lng,
+              useAppStore.getState().language,
+            );
+            if (active) {
+              useAppStore.getState().setGpsLocation({
+                lat: res.position.lat,
+                lng: res.position.lng,
+                label: place.label,
+                fullAddress: place.fullAddress,
+              });
+            }
+          }
+        }
+      } finally {
+        if (active) {
+          setAutoLocating(false);
+          // Prompt notification permission sequentially after GPS so OS dialogs never collide
+          await requestNotificationPermission({ promptSettingsOnDeny: false });
+        }
       }
     })();
 
     return () => {
-      cancelled = true;
+      active = false;
     };
-  }, [
-    gpsLocation,
-    hasAttemptedAutoGps,
-    language,
-    markAutoGpsAttempted,
-    setGpsLocation,
-  ]);
+  }, [hydrated]);
   const [selectedCategory, setSelectedCategory] = useState<
     BusinessCategory | undefined
   >(undefined);
@@ -217,12 +248,12 @@ export function HomeScreen(): React.JSX.Element {
   const refCoords = gpsLocation
     ? { lat: gpsLocation.lat, lng: gpsLocation.lng }
     : resolveReferenceCoords(selectedCity, selectedDistrict);
-  const activeLocationLabel = autoLocating
-    ? language === 'vi'
-      ? 'Đang định vị...'
-      : 'Locating...'
-    : gpsLocation
-      ? gpsLocation.label
+  const activeLocationLabel = gpsLocation
+    ? gpsLocation.label
+    : autoLocating
+      ? language === 'vi'
+        ? 'Đang định vị...'
+        : 'Locating...'
       : formatAreaLabel(selectedCity, selectedDistrict);
 
   const businessesQuery = useQuery({
@@ -249,6 +280,28 @@ export function HomeScreen(): React.JSX.Element {
   });
 
   const businesses = businessesQuery.data?.data ?? [];
+
+  const upcomingBookingsQuery = useQuery({
+    queryKey: ['myBookings', 'upcoming', 'homePreview'],
+    queryFn: async () => {
+      const res = await bookingsApi.listMyBookings({
+        scope: 'upcoming',
+        page: 1,
+        limit: 5,
+      });
+      void saveOfflineBookings(res.data);
+      return res;
+    },
+    enabled: authStatus === 'authenticated',
+    staleTime: 60_000,
+  });
+
+  const nextUpcomingBooking = (upcomingBookingsQuery.data?.data ?? []).find(
+    (b) =>
+      b.status === BookingStatus.CONFIRMED ||
+      b.status === BookingStatus.PENDING ||
+      b.status === BookingStatus.IN_PROGRESS,
+  );
 
   const renderBusinessCard = ({
     item,
@@ -449,6 +502,85 @@ export function HomeScreen(): React.JSX.Element {
           </AnimatedPressable>
         ))}
       </ScrollView>
+
+      {nextUpcomingBooking ? (
+        <AnimatedPressable
+          style={[
+            styles.upcomingCard,
+            { backgroundColor: colors.surface, borderColor: colors.brand },
+          ]}
+          onPress={() =>
+            navigation.navigate('BookingDetail', {
+              bookingId: nextUpcomingBooking.id,
+            })
+          }
+          accessibilityRole="button"
+          accessibilityLabel={`Xem lịch hẹn sắp tới tại ${nextUpcomingBooking.branch.name}`}
+        >
+          <View style={styles.upcomingTop}>
+            <View style={styles.upcomingLivePill}>
+              <Clock size={12} color={colors.white} variant="Bold" />
+              <Text style={styles.upcomingLiveText}>
+                {formatCountdownLabel(nextUpcomingBooking.startAt)}
+              </Text>
+            </View>
+            <Text style={[styles.upcomingCode, { color: colors.textMuted }]}>
+              {nextUpcomingBooking.bookingCode}
+            </Text>
+          </View>
+
+          <Text
+            style={[styles.upcomingShop, { color: colors.textPrimary }]}
+            numberOfLines={1}
+          >
+            {nextUpcomingBooking.branch.name}
+          </Text>
+          <Text
+            style={[styles.upcomingMeta, { color: colors.textSecondary }]}
+            numberOfLines={1}
+          >
+            {formatIsoDateTime(nextUpcomingBooking.startAt)} ·{' '}
+            {nextUpcomingBooking.staff.displayName}
+          </Text>
+
+          <View style={styles.upcomingActions}>
+            <View
+              style={[
+                styles.upcomingQrBtn,
+                { backgroundColor: colors.brandSurface },
+              ]}
+            >
+              <TicketDiscount size={14} color={colors.brand} variant="Bold" />
+              <Text style={[styles.upcomingBtnText, { color: colors.brand }]}>
+                Mã QR & Chi tiết
+              </Text>
+            </View>
+            <AnimatedPressable
+              style={[
+                styles.upcomingDirBtn,
+                { backgroundColor: colors.surfaceMuted },
+              ]}
+              onPress={() =>
+                promptOpenMaps({
+                  label: nextUpcomingBooking.branch.name,
+                  addressLine: nextUpcomingBooking.branch.addressLine,
+                  district: nextUpcomingBooking.branch.district,
+                  city: nextUpcomingBooking.branch.city,
+                })
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Chỉ đường tới tiệm"
+            >
+              <Routing2 size={14} color={colors.textPrimary} variant="Bold" />
+              <Text
+                style={[styles.upcomingBtnText, { color: colors.textPrimary }]}
+              >
+                Chỉ đường
+              </Text>
+            </AnimatedPressable>
+          </View>
+        </AnimatedPressable>
+      ) : null}
 
       {favorites.length > 0 ? (
         <View style={styles.sectionBlock}>
@@ -700,9 +832,9 @@ export function HomeScreen(): React.JSX.Element {
       />
 
       {businessesQuery.isError ? (
-        <View style={styles.padded}>
+        <View style={styles.errorCenterWrap}>
           <ErrorBanner
-            message={`Không thể kết nối máy chủ: ${businessesQuery.error.message}`}
+            message={businessesQuery.error.message}
             onRetry={() => {
               void businessesQuery.refetch();
             }}
@@ -899,6 +1031,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   padded: { flex: 1, padding: spacing.md },
+  errorCenterWrap: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingBottom: TAB_BAR_BOTTOM_INSET,
+  },
   listContent: {
     paddingHorizontal: spacing.md,
     paddingTop: 6,
@@ -1059,6 +1197,75 @@ const styles = StyleSheet.create({
   },
   bookNowText: {
     fontSize: 13.5,
+    fontWeight: '700',
+  },
+  upcomingCard: {
+    borderRadius: 18,
+    padding: 15,
+    borderWidth: 1,
+    gap: 6,
+    ...shadows.card,
+  },
+  upcomingTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  upcomingLivePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: staticColors.brand,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.full,
+  },
+  upcomingLiveText: {
+    color: staticColors.white,
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  upcomingCode: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  upcomingShop: {
+    fontSize: 16.5,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  upcomingMeta: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  upcomingActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 6,
+  },
+  upcomingQrBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 12,
+  },
+  upcomingDirBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 12,
+  },
+  upcomingBtnText: {
+    fontSize: 12.5,
     fontWeight: '700',
   },
 });

@@ -64,6 +64,18 @@ export enum WaitlistStatus {
   CANCELLED = 'CANCELLED',
 }
 
+export enum ChatSenderRole {
+  CUSTOMER = 'CUSTOMER',
+  SHOP = 'SHOP',
+}
+
+export enum CustomerPackageStatus {
+  ACTIVE = 'ACTIVE',
+  EXHAUSTED = 'EXHAUSTED',
+  EXPIRED = 'EXPIRED',
+  CANCELLED = 'CANCELLED',
+}
+
 export interface ResponseMeta {
   timestamp: string;
   requestId: string;
@@ -127,6 +139,9 @@ export interface UserProfile {
   fullName: string;
   phone: string | null;
   avatarUrl: string | null;
+  hairType?: string | null;
+  styleNote?: string | null;
+  allergyNote?: string | null;
   platformRole: PlatformRole;
   isActive: boolean;
   emailVerifiedAt: string | null;
@@ -185,6 +200,28 @@ export interface BusinessAnalyticsOverview {
     noShowBookings: number;
     completedRevenueAmount: number;
   }>;
+  dailySeries?: Array<{
+    date: string;
+    label: string;
+    completedRevenueAmount: number;
+    projectedRevenueAmount: number;
+    bookingCount: number;
+    completedCount: number;
+  }>;
+  hourlyDistribution?: Array<{
+    hour: number;
+    label: string;
+    bookingCount: number;
+    revenueAmount: number;
+  }>;
+  heatmapMatrix?: Array<{
+    dayOfWeek: number; // 1=Mon..6=Sat, 0=Sun
+    dayLabel: string;
+    slotIndex: number; // 0=Sáng, 1=Trưa, 2=Chiều, 3=Tối
+    slotLabel: string;
+    bookingCount: number;
+    revenueAmount: number;
+  }>;
 }
 
 export interface ReviewItem {
@@ -200,6 +237,7 @@ export interface ReviewItem {
   branchRating: number;
   staffRating: number;
   comment: string | null;
+  photoUrls?: string[];
   ownerReply: string | null;
   ownerRepliedAt: string | null;
   createdAt: string;
@@ -208,6 +246,7 @@ export interface ReviewItem {
 export interface BranchReviewsSummary {
   ratingAvg: number;
   reviewCount: number;
+  photosCount?: number;
   breakdown: Record<1 | 2 | 3 | 4 | 5, number>;
 }
 
@@ -317,4 +356,156 @@ export interface DeviceTokenItem {
   appVersion: string | null;
   isActive: boolean;
   lastSeenAt: string;
+}
+
+export interface QuickSlotPreview {
+  date: string;
+  localStartTime: string;
+  startAt: string;
+}
+
+export interface ChatMessageItem {
+  id: string;
+  conversationId: string;
+  senderRole: ChatSenderRole;
+  senderName: string;
+  content: string | null;
+  imageUrl: string | null;
+  createdAt: string;
+}
+
+export interface ConversationItem {
+  id: string;
+  businessId: string;
+  businessName: string;
+  branchId: string;
+  branchName: string;
+  branchDistrict: string;
+  branchCity: string;
+  branchCoverUrl: string | null;
+  lastBookingId: string | null;
+  lastBookingCode: string | null;
+  lastMessageText: string | null;
+  lastMessageAt: string;
+  unreadCount: number;
+}
+
+export interface ServicePackageItem {
+  id: string;
+  businessId: string;
+  businessName: string;
+  branchId: string | null;
+  name: string;
+  description: string | null;
+  totalSessions: number;
+  priceAmount: number;
+  originalPriceAmount: number;
+  savingsAmount: number;
+  validityDays: number;
+  applicableServiceIds: string[];
+  isActive: boolean;
+}
+
+export interface CustomerPackageItem {
+  id: string;
+  businessId: string;
+  businessName: string;
+  packageId: string;
+  packageName: string;
+  totalSessions: number;
+  usedSessions: number;
+  remainingSessions: number;
+  pricePaidAmount: number;
+  status: CustomerPackageStatus;
+  purchasedAt: string;
+  expiresAt: string;
+  isUsable: boolean;
+}
+
+export type BusinessCustomerSegment = 'VIP' | 'RETURNING' | 'NEW' | 'AT_RISK';
+
+export interface BusinessCustomerSummary {
+  customerId: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  avatarUrl: string | null;
+  hairType: string | null;
+  styleNote: string | null;
+  allergyNote: string | null;
+  totalBookings: number;
+  completedBookings: number;
+  cancelledBookings: number;
+  noShowBookings: number;
+  totalSpentAmount: number;
+  lastVisitAt: string | null;
+  stampsCount: number;
+  lifetimeStamps: number;
+  segment: BusinessCustomerSegment;
+}
+
+export interface BusinessCustomerDetail extends BusinessCustomerSummary {
+  recentBookings: Array<{
+    id: string;
+    bookingCode: string;
+    status: BookingStatus;
+    paymentStatus: PaymentStatus;
+    startAt: string;
+    totalPriceAmount: number;
+    branchName: string;
+    staffName: string;
+    serviceNames: string[];
+    customerNote: string | null;
+    internalNote: string | null;
+  }>;
+  loyaltyTransactions: Array<{
+    id: string;
+    stampsDelta: number;
+    pointsDelta: number;
+    reason: string;
+    createdAt: string;
+  }>;
+}
+
+export interface BusinessWaitlistItem {
+  id: string;
+  branchId: string;
+  branchName: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string | null;
+  customerEmail: string;
+  staffId: string | null;
+  staffName: string | null;
+  preferredDate: string;
+  preferredStartTime: string | null;
+  serviceIds: string[];
+  serviceNames: string[];
+  status: WaitlistStatus;
+  notifiedAt: string | null;
+  createdAt: string;
+}
+
+export interface ServiceCategoryItem {
+  id: string;
+  businessId: string;
+  name: string;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface BusinessMemberItem {
+  id: string;
+  role: BusinessMemberRole;
+  isActive: boolean;
+  branchId: string | null;
+  branch: { id: string; name: string } | null;
+  user: {
+    id: string;
+    fullName: string;
+    email: string;
+    phone: string | null;
+    avatarUrl: string | null;
+  };
+  createdAt: string;
 }

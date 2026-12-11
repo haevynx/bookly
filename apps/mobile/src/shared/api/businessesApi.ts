@@ -7,7 +7,9 @@ import type {
   PublicStaffItem,
 } from './types';
 
-function toQueryString(params: Record<string, string | number | undefined>) {
+function toQueryString(
+  params: Record<string, string | number | boolean | undefined>,
+) {
   const entries = Object.entries(params).filter(
     ([, v]) => v !== undefined && String(v).trim().length > 0,
   );
@@ -33,6 +35,7 @@ export const businessesApi = {
     district?: string;
     lat?: number;
     lng?: number;
+    availableToday?: boolean;
     sortBy?: 'createdAt' | 'name' | 'rating' | 'nearest';
     page?: number;
     limit?: number;
@@ -44,6 +47,7 @@ export const businessesApi = {
       district: params?.district,
       lat: params?.lat,
       lng: params?.lng,
+      availableToday: params?.availableToday ? 'true' : undefined,
       sortBy: params?.sortBy,
       page: params?.page ?? 1,
       limit: params?.limit ?? 20,

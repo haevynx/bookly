@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
+import { Alert } from '../../shared/components/AlertDialog';
 import { Text } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -17,7 +17,7 @@ import {
   Moon,
   Sun1,
   SunFog,
-} from 'iconsax-react-nativejs';
+} from '../../shared/components/Icons';
 import type { RootStackParamList } from '../../navigation/types';
 import { bookingsApi } from '../../shared/api/bookingsApi';
 import type { AvailabilitySlot } from '../../shared/api/types';
@@ -170,6 +170,45 @@ export function SlotSelectionScreen({ navigation }: Props): React.JSX.Element {
     [availabilityQuery.data?.slots, colors.brand],
   );
 
+  const isDayEmpty =
+    !availabilityQuery.isPending &&
+    !availabilityQuery.isFetching &&
+    !availabilityQuery.isError &&
+    periodGroups.length === 0;
+
+  const nextAvailableDayQuery = useQuery({
+    queryKey: [
+      'nextAvailableDay',
+      branch?.id,
+      activeDate,
+      serviceIds,
+      selectedStaff?.id ?? 'ANY',
+    ],
+    queryFn: async () => {
+      const idx = dates.findIndex((d) => d.dateStr === activeDate);
+      const candidates = dates.slice(idx + 1, idx + 5);
+      for (const candidate of candidates) {
+        const res = await bookingsApi.getAvailability({
+          branchId: branch!.id,
+          date: candidate.dateStr,
+          serviceIds,
+          staffId: selectedStaff?.id ?? null,
+        });
+        if (res.slots.length > 0) {
+          return {
+            dateStr: candidate.dateStr,
+            label: `${candidate.weekdayLabel}, ${candidate.dayNumber}/${candidate.monthLabel}`,
+            firstSlot: res.slots[0].localStartTime,
+            count: res.slots.length,
+          };
+        }
+      }
+      return null;
+    },
+    enabled: Boolean(isDayEmpty && branch?.id && serviceIds.length > 0),
+    staleTime: 60_000,
+  });
+
   return (
     <SafeAreaView
       style={[styles.safeArea, { backgroundColor: colors.background }]}
@@ -255,23 +294,43 @@ export function SlotSelectionScreen({ navigation }: Props): React.JSX.Element {
           >
             <EmptyState
               icon={
-                <CalendarRemove size={26} color={colors.brand} variant="Bulk" />
+                <CalendarRemove size={28} color={colors.brand} variant="Bulk" />
               }
               title={t.bookingFlow.noSlotsTitle}
               description={t.bookingFlow.noSlotsDesc}
-              actionLabel={
-                waitlistMutation.isPending
-                  ? t.bookingFlow.joiningWaitlistBtn
-                  : t.bookingFlow.joinWaitlistBtn
-              }
-              onAction={() => {
-                if (authStatus !== 'authenticated') {
-                  navigation.navigate('Login');
-                  return;
-                }
-                waitlistMutation.mutate();
-              }}
             />
+            <View style={styles.emptyActionsStack}>
+              {nextAvailableDayQuery.data ? (
+                <Button
+                  variant="brand"
+                  size="md"
+                  label={`Chuyển sang ${nextAvailableDayQuery.data.label} (${nextAvailableDayQuery.data.firstSlot})`}
+                  rightIcon={
+                    <ArrowRight size={16} color={colors.white} variant="Linear" />
+                  }
+                  onPress={() =>
+                    handleSelectDate(nextAvailableDayQuery.data!.dateStr)
+                  }
+                />
+              ) : null}
+              <Button
+                variant={nextAvailableDayQuery.data ? 'secondary' : 'brand'}
+                size="md"
+                label={
+                  waitlistMutation.isPending
+                    ? t.bookingFlow.joiningWaitlistBtn
+                    : t.bookingFlow.joinWaitlistBtn
+                }
+                loading={waitlistMutation.isPending}
+                onPress={() => {
+                  if (authStatus !== 'authenticated') {
+                    navigation.navigate('Login');
+                    return;
+                  }
+                  waitlistMutation.mutate();
+                }}
+              />
+            </View>
           </ScrollView>
         ) : (
           <ScrollView
@@ -384,7 +443,12 @@ const createStyles = (colors: AppColorPalette, isDark: boolean) =>
   StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.background },
   body: { flex: 1 },
-  centerFill: { flexGrow: 1, justifyContent: 'center' },
+  centerFill: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+    paddingBottom: 16,
+  },
   dateStripContainer: {
     height: 100,
     justifyContent: 'center',
@@ -493,4 +557,11 @@ const createStyles = (colors: AppColorPalette, isDark: boolean) =>
   slotCount: { fontSize: 11, color: colors.textMuted },
   slotTimeActive: { color: colors.white },
   slotCountActive: { color: 'rgba(255, 255, 255, 0.88)' },
+  emptyActionsStack: {
+    width: '100%',
+    maxWidth: 292,
+    alignSelf: 'center',
+    gap: 10,
+    marginTop: 4,
+  },
 });

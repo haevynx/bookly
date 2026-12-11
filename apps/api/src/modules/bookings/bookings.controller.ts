@@ -34,6 +34,7 @@ import { ListBusinessBookingsQueryDto } from './dto/list-business-bookings-query
 import { ListMyBookingsQueryDto } from './dto/list-my-bookings-query.dto';
 import { RejectBookingDto } from './dto/reject-booking.dto';
 import { RescheduleBookingDto } from './dto/reschedule-booking.dto';
+import { UpdateInternalNoteDto } from './dto/update-internal-note.dto';
 import { UpdatePaymentStatusDto } from './dto/update-payment-status.dto';
 
 @ApiTags('Bookings')
@@ -234,5 +235,56 @@ export class BookingsController {
     @Body() dto: UpdatePaymentStatusDto,
   ) {
     return this.bookingsService.updatePaymentStatus(bookingId, user.id, dto);
+  }
+
+  @Patch('bookings/:bookingId/internal-note')
+  @ApiOperation({
+    summary: 'Update internal store / POS note for a booking (Owner / Staff)',
+  })
+  @ApiOkResponse({ description: 'Booking internal note updated' })
+  async updateInternalNote(
+    @Param('bookingId', new ParseUUIDPipe({ version: '4' })) bookingId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateInternalNoteDto,
+  ) {
+    return this.bookingsService.updateInternalNote(bookingId, user.id, dto);
+  }
+
+  @Get('businesses/:businessId/customers')
+  @RequireBusinessRoles(BusinessMemberRole.OWNER, BusinessMemberRole.STAFF)
+  @ApiOperation({
+    summary:
+      'List CRM customer directory with lifetime spend, visits, and loyalty stamps (Owner / Staff)',
+  })
+  @ApiOkResponse({ description: 'Business customers returned' })
+  async listBusinessCustomers(
+    @Param('businessId', new ParseUUIDPipe({ version: '4' }))
+    businessId: string,
+    @Query('search') search?: string,
+    @Query('segment') segment?: string,
+  ) {
+    return this.bookingsService.listBusinessCustomers(businessId, {
+      search,
+      segment,
+    });
+  }
+
+  @Get('businesses/:businessId/customers/:customerId')
+  @RequireBusinessRoles(BusinessMemberRole.OWNER, BusinessMemberRole.STAFF)
+  @ApiOperation({
+    summary:
+      'Get full CRM detail for a customer including visit history and loyalty log (Owner / Staff)',
+  })
+  @ApiOkResponse({ description: 'Customer detail returned' })
+  async getBusinessCustomerDetail(
+    @Param('businessId', new ParseUUIDPipe({ version: '4' }))
+    businessId: string,
+    @Param('customerId', new ParseUUIDPipe({ version: '4' }))
+    customerId: string,
+  ) {
+    return this.bookingsService.getBusinessCustomerDetail(
+      businessId,
+      customerId,
+    );
   }
 }

@@ -4,10 +4,12 @@ import { APP_GUARD } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
+import { MailModule } from './common/mail/mail.module';
 import {
   RequestIdMiddleware,
   type RequestWithId,
 } from './common/middleware/request-id.middleware';
+import { StorageModule } from './common/storage/storage.module';
 import { type AppEnv, validateEnv } from './config/env.validation';
 import { PrismaModule } from './database/prisma.module';
 import { HealthModule } from './health/health.module';
@@ -18,9 +20,12 @@ import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { PlatformRolesGuard } from './modules/auth/guards/platform-roles.guard';
 import { BookingsModule } from './modules/bookings/bookings.module';
 import { BusinessesModule } from './modules/businesses/businesses.module';
+import { ChatModule } from './modules/chat/chat.module';
 import { FavoritesModule } from './modules/favorites/favorites.module';
 import { LoyaltyModule } from './modules/loyalty/loyalty.module';
+import { MediaModule } from './modules/media/media.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { PackagesModule } from './modules/packages/packages.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { SchedulesModule } from './modules/schedules/schedules.module';
 import { ServicesModule } from './modules/services/services.module';
@@ -70,6 +75,7 @@ import { WaitlistModule } from './modules/waitlist/waitlist.module';
                 'req.body.refreshToken',
                 'req.body.otp',
                 'req.body.dataUrl',
+                'req.body.imageDataUrl',
               ],
               censor: '[REDACTED]',
             },
@@ -88,6 +94,8 @@ import { WaitlistModule } from './modules/waitlist/waitlist.module';
       },
     }),
     PrismaModule,
+    MailModule,
+    StorageModule,
     HealthModule,
     AuthModule,
     UsersModule,
@@ -102,8 +110,11 @@ import { WaitlistModule } from './modules/waitlist/waitlist.module';
     FavoritesModule,
     VouchersModule,
     LoyaltyModule,
+    MediaModule,
     WaitlistModule,
     TelemetryModule,
+    ChatModule,
+    PackagesModule,
   ],
   providers: [
     // Guard execution order: Rate Limit -> JWT Auth -> Platform RBAC -> Tenant Business RBAC

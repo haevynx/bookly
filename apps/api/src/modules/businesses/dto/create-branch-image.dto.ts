@@ -5,14 +5,17 @@ import {
   IsInt,
   IsOptional,
   IsString,
-  IsUrl,
+  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
 
 export class CreateBranchImageDto {
-  @ApiProperty({ example: 'https://cdn.bookly.vn/branches/q1-interior.jpg' })
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
+  @ApiProperty({ example: '/uploads/branches/q1-interior.jpg' })
+  @IsString()
+  @Matches(/^(\/uploads\/|https?:\/\/)/, {
+    message: 'Media URL must be a valid http(s) URL or /uploads/ path',
+  })
   @MaxLength(1000)
   url: string;
 

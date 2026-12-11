@@ -28,6 +28,9 @@ export const bookingsApi = {
       startAt: string;
       customerNote?: string;
       voucherCode?: string;
+      customerPackageId?: string;
+      bookedForName?: string;
+      bookedForPhone?: string;
     },
     idempotencyKey: string,
   ) {

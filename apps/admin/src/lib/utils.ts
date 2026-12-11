@@ -6,8 +6,55 @@ export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }
 
-export function formatVnd(amount: number): string {
-  return `${Math.round(amount).toLocaleString('vi-VN')}đ`;
+/**
+ * Formats integer VND cleanly with dot thousands separators regardless of browser locale.
+ * Examples: 0 -> "0 ₫", 150000 -> "150.000 ₫", -50000 -> "-50.000 ₫"
+ */
+export function formatVnd(amount: number | string | null | undefined): string {
+  const numeric =
+    typeof amount === 'string'
+      ? Number(amount.replace(/[^\d.-]/g, ''))
+      : Number(amount ?? 0);
+  const safe = Number.isFinite(numeric) ? Math.round(numeric) : 0;
+  const sign = safe < 0 ? '-' : '';
+  const digits = Math.abs(safe)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${sign}${digits} ₫`;
+}
+
+/**
+ * Compact VND formatting for chart axes (e.g. "1,5 tr", "250k").
+ */
+export function formatVndCompact(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  if (Math.abs(safe) >= 1_000_000) {
+    return `${(safe / 1_000_000).toFixed(1).replace('.', ',')} tr`;
+  }
+  if (Math.abs(safe) >= 1_000) {
+    return `${Math.round(safe / 1_000)}k`;
+  }
+  return `${Math.round(safe)} ₫`;
+}
+
+/**
+ * Formats a raw digit string for display in VND inputs: "590000" -> "590.000".
+ */
+export function formatVndDigits(raw: string | number | null | undefined): string {
+  if (raw == null) return '';
+  const digits = String(raw).replace(/\D/g, '');
+  if (!digits) return '';
+  const normalized = digits.replace(/^0+(?=\d)/, '');
+  return normalized.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+/**
+ * Parses formatted VND input back to a plain digit string: "590.000" -> "590000".
+ */
+export function parseVndDigits(formatted: string): string {
+  const digits = formatted.replace(/\D/g, '');
+  if (!digits) return '';
+  return digits.replace(/^0+(?=\d)/, '');
 }
 
 export function getInitials(name: string): string {

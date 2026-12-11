@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Alert,
   ScrollView,
   StyleSheet,
-  Switch,
   View,
 } from 'react-native';
+import { Alert } from '../../shared/components/AlertDialog';
 import { Text } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -21,7 +20,7 @@ import {
   Setting2,
   ShieldSecurity,
   Trash,
-} from 'iconsax-react-nativejs';
+} from '../../shared/components/Icons';
 import type { RootStackParamList } from '../../navigation/types';
 import { ApiClientError } from '../../shared/api/httpClient';
 import { usersApi } from '../../shared/api/usersApi';
@@ -37,6 +36,7 @@ import {
   SectionLabel,
   SegmentedControl,
   SettingsRow,
+  ToggleSwitch,
 } from '../../shared/components/ui';
 import { useI18n } from '../../shared/i18n';
 import {
@@ -266,14 +266,13 @@ export function SettingsScreen({ navigation }: Props): React.JSX.Element {
                   : t.settings.biometricUnavailable
               }
               trailing={
-                <Switch
+                <ToggleSwitch
                   value={biometricLoginEnabled}
                   disabled={!biometryMeta.available}
                   onValueChange={(val) => {
                     void handleToggleBiometric(val);
                   }}
-                  trackColor={{ false: colors.surfaceMuted, true: colors.brand }}
-                  thumbColor={colors.white}
+                  accessibilityLabel={t.settings.biometricTitle(biometryMeta.label)}
                 />
               }
               isLast
@@ -293,7 +292,7 @@ export function SettingsScreen({ navigation }: Props): React.JSX.Element {
               title={t.settings.remindersTitle}
               subtitle={t.settings.remindersSub}
               trailing={
-                <Switch
+                <ToggleSwitch
                   value={bookingRemindersEnabled}
                   onValueChange={(val) => {
                     setBookingRemindersEnabled(val);
@@ -303,8 +302,7 @@ export function SettingsScreen({ navigation }: Props): React.JSX.Element {
                       });
                     }
                   }}
-                  trackColor={{ false: colors.surfaceMuted, true: colors.brand }}
-                  thumbColor={colors.white}
+                  accessibilityLabel={t.settings.remindersTitle}
                 />
               }
             />
@@ -316,7 +314,7 @@ export function SettingsScreen({ navigation }: Props): React.JSX.Element {
               title={t.settings.promoTitle}
               subtitle={t.settings.promoSub}
               trailing={
-                <Switch
+                <ToggleSwitch
                   value={promoUpdatesEnabled}
                   onValueChange={(val) => {
                     setPromoUpdatesEnabled(val);
@@ -326,8 +324,7 @@ export function SettingsScreen({ navigation }: Props): React.JSX.Element {
                       });
                     }
                   }}
-                  trackColor={{ false: colors.surfaceMuted, true: colors.brand }}
-                  thumbColor={colors.white}
+                  accessibilityLabel={t.settings.promoTitle}
                 />
               }
               isLast

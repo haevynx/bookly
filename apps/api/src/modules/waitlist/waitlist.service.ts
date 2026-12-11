@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import {
+  type BusinessWaitlistItem,
   BusinessStatus,
   NotificationType,
   type WaitlistEntryItem,
@@ -180,6 +181,95 @@ export class WaitlistService {
       `Notified ${waitingEntries.length} waitlist customer(s) for ${payload.branchName} on ${localDate}`,
     );
     return waitingEntries.length;
+  }
+
+  async listBusinessWaitlist(
+    businessId: string,
+    filters?: { branchId?: string; status?: WaitlistStatus },
+  ): Promise<BusinessWaitlistItem[]> {
+    const [entries, services] = await Promise.all([
+      this.prisma.waitlistEntry.findMany({
+        where: {
+          businessId,
+          ...(filters?.branchId ? { branchId: filters.branchId } : {}),
+          ...(filters?.status ? { status: filters.status } : {}),
+        },
+        orderBy: [{ preferredDate: 'asc' }, { createdAt: 'desc' }],
+        take: 100,
+        include: {
+          branch: { select: { name: true } },
+          staff: { select: { displayName: true } },
+          customer: {
+            select: { id: true, fullName: true, phone: true, email: true },
+          },
+        },
+      }),
+      this.prisma.service.findMany({
+        where: { businessId, deletedAt: null },
+        select: { id: true, name: true },
+      }),
+    ]);
+
+    const serviceNameMap = new Map(services.map((s) => [s.id, s.name] as const));
+
+    return entries.map((r) => {
+      const ids = Array.isArray(r.serviceIds) ? (r.serviceIds as string[]) : [];
+      return {
+        id: r.id,
+        branchId: r.branchId,
+        branchName: r.branch.name,
+        customerId: r.customer.id,
+        customerName: r.customer.fullName,
+        customerPhone: r.customer.phone,
+        customerEmail: r.customer.email,
+        staffId: r.staffId,
+        staffName: r.staff?.displayName ?? null,
+        preferredDate: r.preferredDate,
+        preferredStartTime: r.preferredStartTime,
+        serviceIds: ids,
+        serviceNames: ids
+          .map((id) => serviceNameMap.get(id))
+          .filter((name): name is string => Boolean(name)),
+        status: r.status as WaitlistStatus,
+        notifiedAt: r.notifiedAt ? r.notifiedAt.toISOString() : null,
+        createdAt: r.createdAt.toISOString(),
+      };
+    });
+  }
+
+  async updateBusinessWaitlistStatus(
+    businessId: string,
+    entryId: string,
+    status: WaitlistStatus,
+  ): Promise<{ id: string; status: WaitlistStatus; notifiedAt: string | null }> {
+    const existing = await this.prisma.waitlistEntry.findFirst({
+      where: { id: entryId, businessId },
+      select: { id: true, notifiedAt: true },
+    });
+
+    if (!existing) {
+      throw new NotFoundException({
+        code: 'RESOURCE_NOT_FOUND',
+        message: 'Waitlist entry not found',
+      });
+    }
+
+    const updated = await this.prisma.waitlistEntry.update({
+      where: { id: existing.id },
+      data: {
+        status,
+        ...(status === WaitlistStatus.NOTIFIED && !existing.notifiedAt
+          ? { notifiedAt: new Date() }
+          : {}),
+      },
+      select: { id: true, status: true, notifiedAt: true },
+    });
+
+    return {
+      id: updated.id,
+      status: updated.status as WaitlistStatus,
+      notifiedAt: updated.notifiedAt ? updated.notifiedAt.toISOString() : null,
+    };
   }
 
   private serializeEntry(r: {

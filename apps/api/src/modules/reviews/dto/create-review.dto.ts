@@ -1,9 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -31,4 +34,20 @@ export class CreateReviewDto {
   @IsString()
   @MaxLength(1000)
   comment?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    maxItems: 3,
+    description: 'Up to 3 uploaded review photo URLs',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(3)
+  @IsString({ each: true })
+  @MaxLength(1000, { each: true })
+  @Matches(/^(\/uploads\/reviews\/|https?:\/\/)/, {
+    each: true,
+    message: 'Each photo URL must be a valid uploaded or HTTPS image URL',
+  })
+  photoUrls?: string[];
 }

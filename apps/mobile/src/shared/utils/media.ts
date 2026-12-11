@@ -1,4 +1,19 @@
 import { BusinessCategory } from '@bookly/shared-types';
+import { useAppStore } from '../store/useAppStore';
+
+export function resolveMediaUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith('data:')) {
+    return trimmed;
+  }
+  const base = useAppStore
+    .getState()
+    .apiBaseUrl.replace(/\/api\/v\d+\/?$/i, '')
+    .replace(/\/+$/, '');
+  return `${base}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
+}
 
 const BARBER_COVERS = [
   'https://images.unsplash.com/photo-1585747860715-2ba37e788b70?auto=format&fit=crop&w=1000&q=80',

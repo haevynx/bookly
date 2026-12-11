@@ -28,6 +28,14 @@ export type RootStackParamList = {
   Notifications: undefined;
   EditProfile: undefined;
   ChangePassword: undefined;
+  LoyaltyCards: undefined;
+  PackagesWallet: undefined;
+  ChatInbox: undefined;
+  ChatThread: {
+    conversationId: string;
+    branchName?: string;
+    businessName?: string;
+  };
   SavedAndWaitlist: { initialTab?: 'favorites' | 'waitlist' } | undefined;
   Settings: undefined;
   HelpSupport: undefined;

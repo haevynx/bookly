@@ -1,7 +1,7 @@
 # PROJECT_STATUS.md — Tiến độ dự án Bookly
 
-> **Cập nhật lần cuối:** 2026-11-30
-> **Phase hiện tại:** **Commercial Feature Pack (Waves 1–3) + Phase 6 hoàn tất** *(Đã xác minh — Sẵn sàng sang Stage 4 Admin UI polish & Phase 7 Deployment)*
+> **Cập nhật lần cuối:** 2026-12-11
+> **Phase hiện tại:** **Phase 7 — Production Hardening, Pluggable Mail/S3, Docker Stack & CI/CD hoàn tất** *(Đã xác minh build, typecheck, ESLint, Vite code-splitting & 61/61 API unit tests; sẵn sàng chạy E2E trên Docker PostgreSQL & deploy production)*
 
 ---
 
@@ -16,7 +16,7 @@
 | **4** | Schedules, Availability & Booking Core | 🟢 **Hoàn thành & Đã duyệt** | `schedules` + `AvailabilityService`, `bookings` phòng thủ 3 lớp (Idempotency + `pg_advisory_xact_lock` + PostgreSQL Exclusion Constraint `23P01`), 28 unit tests + 13 E2E & Concurrency tests |
 | **5** | Mobile App (Bare React Native — Customer Flows) | 🟢 **Hoàn thành & Đã duyệt** | 14 màn hình khách hàng tích hợp API thật, Keychain storage, Single-Flight Refresh Token, `Idempotency-Key` + `409 Conflict` UX; Metro + iOS + Android build PASS |
 | **6** | Web Admin (`apps/admin`), Notifications & Basic Analytics | 🟢 **Hoàn thành (Chờ review)** | Backend `notifications` (EventEmitter2) + `analytics` (SQL aggregation), Mobile Notifications + badge, Web Admin (`React + Vite + TypeScript`) đầy đủ luồng Owner/Staff/Admin |
-| **7** | Testing, Security Hardening, CI/CD & Deployment | ⚪ Chưa bắt đầu | Security audit, CI/CD GitHub Actions, Docker production build & deployment guide |
+| **7** | Testing, Security Hardening, CI/CD & Deployment | 🟢 **Hoàn thành** | Production env hardening, MailService (Resend), ObjectStorageService (S3/R2 SigV4), Admin code-splitting, Multi-stage Docker + Nginx + Backup script, GitHub Actions CI & E2E spec mới |
 
 ---
 
@@ -64,7 +64,7 @@
 | **Stage 1** | Design Foundation (`packages/design-tokens` + `docs/design/`) | 🟢 **Hoàn thành & Đã duyệt** | 10 tài liệu thiết kế trong `docs/design/`, package `@bookly/design-tokens`, chốt stack Admin (Vite + Iconsax) & Mobile (iOS Native Tabs + iOS 26 Liquid Glass + Reanimated v4) |
 | **Stage 2** | Core Components (`iconsax` + `@bookly/design-tokens` + iOS 26 Liquid Glass + Reanimated v4) | 🟢 **Hoàn thành & Đã duyệt** | Web Admin Core Primitives (Radix Tabs/Tooltip/Dropdown/Dialog/Switch + Iconsax + `@bookly/design-tokens/css`); Mobile Core Primitives (`GlassSurface` native iOS 26+, `Reanimated v4`, iOS Native SF Symbols Tab Bar / Android Iconsax Tab Bar); iOS (`** BUILD SUCCEEDED **`, 96 pods) & Android (`BUILD SUCCESSFUL`, 373 tasks) PASS |
 | **Stage 3** | Customer Mobile App (`apps/mobile` — 23 màn hình chuẩn Apple SwiftUI / iOS 26) | 🟢 **Hoàn thành (Chờ duyệt)** | Hoàn thiện đầy đủ 23 màn hình: Splash (animated), Onboarding (3 trang), Welcome Auth, Login, Register, Forgot Password, Home, Search, Business/Branch Detail, Booking Flow (5 bước), Appointments/Detail/Reschedule, Notifications, Profile Hub, Edit Profile, Change Password, Settings, Help & Support; đồng bộ `StickyFooterBar`, `BookingStepProgress` dạng capsule, `iconsax-react-nativejs` + iOS 26 Liquid Glass + Reanimated v4; gỡ bỏ `phosphor-react-native`. Typecheck/Lint & Metro iOS/Android PASS |
-| **Stage 4** | Admin Web (`apps/admin` — Shell, Dashboard, Appointments, Services, Staff, Notifications, Users) | ⚪ Chờ duyệt Stage 3 | Chuyển toàn bộ trang Admin sang `iconsax-reactjs` + thiết kế tiết chế chuẩn Linear/Stripe + gỡ `@phosphor-icons/react` + kiểm chứng giao diện trình duyệt |
+| **Stage 4** | Admin Web (`apps/admin` — Production UI & Full Operations Console) | 🟢 **Hoàn thành & Đã nâng cấp thương mại** | Nâng cấp toàn bộ lên **HeroUI v3 + Iconly + SF Pro Rounded + Precision Crest** đồng bộ tuyệt đối với Mobile; đầy đủ 13 phân hệ vận hành: Dashboard KPI + Biểu đồ Spline & Heatmap 7×4 + Tính hoa hồng thợ & CSV lương, Lịch thợ / Kanban / Danh sách (Walk-in Booking 3 lớp, Đổi giờ/Đổi thợ, Quầy thu ngân POS + Tip + In biên lai, QR Camera Scanner, Phân trang & CSV), Chat 1-1, CRM Khách hàng + Loyalty + Waitlist, CRUD Dịch vụ & Danh mục 3 tầng, Đội ngũ 4 tab, Chi nhánh + Giờ mở + Ngày lễ + Thư viện ảnh, Gói liệu trình, Voucher, Đánh giá, Thông báo + Âm thanh real-time, Cài đặt Thương hiệu / Phân quyền thành viên / Tài khoản & Bảo mật, Đăng ký đối tác & Quên mật khẩu OTP, và Quản trị nền tảng. Typecheck, ESLint, Vite build, NestJS build & 53 API unit tests PASS |
 | **Stage 5** | Refinement (Responsive, Motion, Accessibility, Visual Regression) | ⚪ Chưa bắt đầu | Chuẩn hóa trước khi sang Phase 7 |
 
 ---
@@ -76,6 +76,30 @@
 
 ---
 
-## 5. Bước tiếp theo
+## 5. Kết quả hoàn thành & Kiểm chứng Phase 7 (Production Readiness)
 
-Chờ người dùng trải nghiệm bản nâng cấp Commercial Waves 1–3 trên Mobile & Web Admin trước khi chuyển sang **Stage 4 — Admin Web UI Polish** hoặc **Phase 7 — Security Hardening, CI/CD & Deployment**.
+### Bảo mật, Email & Object Storage (`apps/api`)
+- [x] **Production Env Validation (`apps/api/src/config/env.validation.ts`):** Mặc định tắt `SWAGGER_ENABLED=false` và đặt `LOG_LEVEL=info` khi `NODE_ENV=production`; từ chối `JWT_ACCESS_SECRET` dạng placeholder dev (`change-me`, `dev_secret`, `example`); kiểm tra chéo bắt buộc `RESEND_API_KEY` khi `MAIL_PROVIDER=resend` và đủ 5 biến S3/R2 khi `STORAGE_PROVIDER=s3`.
+- [x] **Pluggable Mail Delivery (`apps/api/src/common/mail/`):** `MailService` tích hợp Resend HTTPS API qua native `fetch` (không thêm dependency) để gửi email OTP đặt lại mật khẩu; tự động fallback `console` an toàn ở môi trường dev và không bao giờ log OTP ở production.
+- [x] **Pluggable Object Storage (`apps/api/src/common/storage/`):** `ObjectStorageService` tự ký AWS Signature V4 (`buildSignedS3PutRequest`) tương thích Cloudflare R2 / AWS S3 / MinIO, fallback về local disk `/uploads` khi phát triển.
+- [x] **Web Admin Production Fixes (`apps/admin`):** Sửa `resolveAdminMediaUrl` đọc đồng bộ `VITE_API_URL || VITE_API_BASE_URL` (hỗ trợ reverse proxy `/api/v1`), ẩn khối nút `DEMO_ACCOUNTS` trong production build, và tách chunk với `React.lazy` + `manualChunks` (`vendor-charts`, `vendor-heroui`, `vendor-motion`, `vendor-react`, từng trang 4.7–37.2 kB).
+
+### Hạ tầng Production, Backup & CI/CD
+- [x] **Docker & Nginx Production Stack:** `.dockerignore`, `infrastructure/docker/api.Dockerfile` (multi-stage Node 22 Alpine non-root + `prisma migrate deploy`), `infrastructure/docker/admin.Dockerfile`, `infrastructure/docker/nginx.admin.conf` (security headers, gzip, 55MB upload, `/api/` & `/uploads/` reverse proxy), `docker-compose.prod.yml`, `infrastructure/scripts/backup-postgres.sh`, và hướng dẫn triển khai `docs/deployment/production-guide.md`.
+- [x] **GitHub Actions CI (`.github/workflows/ci.yml`):** 2 job tự động: `quality-and-build` (typecheck, lint, build, unit tests) và `api-e2e` (PostgreSQL 16 service + `pgcrypto`/`btree_gist` + `prisma migrate deploy` + full E2E & concurrency tests).
+- [x] **Tests mới:** `apps/api/src/common/storage/object-storage.service.spec.ts` (SigV4 + production env checks) và `apps/api/test/admin-commercial-ops.e2e-spec.ts` (Media magic-byte upload, internal note, CRM, Owner-only loyalty adjust, Waitlist & cross-tenant `403`).
+
+### Kết quả kiểm chứng thực tế (2026-12-11)
+- [x] `pnpm build:shared && pnpm build:api && pnpm build:admin` — **PASS** (13 route chunks lazy-loaded từ `4.76 kB`–`37.21 kB`, `vendor-charts` tách riêng `428.73 kB` / gzip `122.81 kB`)
+- [x] `pnpm typecheck` (5 workspaces: `shared-types`, `design-tokens`, `api` gồm `src/` + `test/`, `mobile`, `admin`) — **PASS**
+- [x] `pnpm lint` (ESLint toàn bộ monorepo, đã bổ sung rule Node/CJS cho `*.config.js`) — **PASS** (0 lỗi)
+- [x] `pnpm test:api` — **PASS** (`18/18` suites, `61/61` unit tests)
+- [x] `docker compose -f docker-compose.prod.yml config --quiet` — **PASS**
+- [ ] `pnpm test:api:e2e` — Chưa chạy trực tiếp trên máy local do Docker/OrbStack daemon đang tắt (PostgreSQL test port `5433` chưa khởi động); toàn bộ file E2E đã qua `tsc --noEmit` và sẵn sàng chạy khi bật Docker (`docker compose --profile test up -d postgres_test && pnpm test:api:e2e`).
+
+---
+
+## 6. Bước tiếp theo
+
+1. Khởi động OrbStack / Docker Desktop, chạy `docker compose --profile test up -d postgres_test && pnpm test:api:e2e` để xác minh trực tiếp suite E2E mới trên PostgreSQL 16.
+2. Cấu hình `.env` production theo `docs/deployment/production-guide.md` (Resend API key + Cloudflare R2/S3 bucket + HTTPS Reverse Proxy Caddy/Cloudflare) để triển khai thực tế.

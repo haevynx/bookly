@@ -2,6 +2,7 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { BusinessCategory } from '@bookly/shared-types';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsEnum,
   IsNumber,
   IsOptional,
@@ -53,4 +54,13 @@ export class ListBusinessesQueryDto extends PaginationQueryDto {
   @Min(-180)
   @Max(180)
   lng?: number;
+
+  @ApiPropertyOptional({
+    example: true,
+    description: 'Filter to businesses that still have open slots today',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  availableToday?: boolean;
 }

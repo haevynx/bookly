@@ -1,38 +1,27 @@
 import type { ComponentType } from 'react';
-import type { IconProps as IconsaxRawProps } from 'iconsax-reactjs';
+import type { AdminIconProps, AdminIconVariant } from './Icons';
 
-export type IconsaxVariant =
-  | 'Linear'
-  | 'Outline'
-  | 'Broken'
-  | 'Bold'
-  | 'Bulk'
-  | 'TwoTone';
+export type IconVariant = AdminIconVariant;
 
-/**
- * React 19 safe wrapper for iconsax-reactjs icons.
- * Always forwards explicit `size`, `color`, and `variant` so icons never rely on deprecated `defaultProps`.
- */
-export function IconsaxIcon({
-  icon: IconComponent,
+export interface AppIconProps {
+  icon: ComponentType<AdminIconProps>;
+  size?: number;
+  variant?: IconVariant;
+  className?: string;
+}
+
+export function AppIcon({
+  icon: IconComp,
   size = 18,
-  color = 'currentColor',
   variant = 'Linear',
   className,
-}: {
-  icon: ComponentType<IconsaxRawProps>;
-  size?: number;
-  color?: string;
-  variant?: IconsaxVariant;
-  className?: string;
-}) {
+}: AppIconProps) {
   return (
-    <IconComponent
+    <IconComp
       size={size}
-      color={color}
+      color="currentColor"
       variant={variant}
       className={className}
-      aria-hidden="true"
     />
   );
 }

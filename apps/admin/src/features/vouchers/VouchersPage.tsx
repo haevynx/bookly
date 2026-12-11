@@ -1,15 +1,20 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Tag } from '@phosphor-icons/react';
+import { Add, TicketDiscount } from '../../components/ui/Icons';
 import { VoucherDiscountType } from '@bookly/shared-types';
 import { toast } from 'sonner';
+import { PaginationBar } from '../../components/ui/PaginationBar';
 import {
   Badge,
   Button,
   Card,
+  ConfirmDialog,
+  CurrencyInput,
   DialogModal,
   EmptyState,
   Input,
+  SearchInput,
+  SelectField,
   Skeleton,
 } from '../../components/ui/primitives';
 import { formatVnd } from '../../lib/utils';
@@ -24,6 +29,11 @@ export function VouchersPage({
 }) {
   const queryClient = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
+  const [toggleTarget, setToggleTarget] = useState<{
+    id: string;
+    code: string;
+    nextActive: boolean;
+  } | null>(null);
   const [code, setCode] = useState('');
   const [title, setTitle] = useState('');
   const [discountType, setDiscountType] = useState<VoucherDiscountType>(
@@ -33,6 +43,12 @@ export function VouchersPage({
   const [maxDiscountAmount, setMaxDiscountAmount] = useState('50000');
   const [minOrderAmount, setMinOrderAmount] = useState('100000');
   const [usageLimit, setUsageLimit] = useState('100');
+  const [voucherSearch, setVoucherSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'paused'>(
+    'all',
+  );
+  const [voucherPage, setVoucherPage] = useState(1);
 
   const query = useQuery({
     queryKey: ['admin-vouchers', businessId],
@@ -87,6 +103,25 @@ export function VouchersPage({
   });
 
   const vouchers = query.data ?? [];
+  const filteredVouchers = vouchers.filter((v) => {
+    if (statusFilter === 'active' && !v.isActive) return false;
+    if (statusFilter === 'paused' && v.isActive) return false;
+    if (typeFilter && v.discountType !== typeFilter) return false;
+    const q = voucherSearch.trim().toLowerCase();
+    if (q && !`${v.code} ${v.title}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  const VOUCHER_PAGE_SIZE = 6;
+  const voucherTotalPages = Math.max(
+    1,
+    Math.ceil(filteredVouchers.length / VOUCHER_PAGE_SIZE),
+  );
+  const safeVoucherPage = Math.min(voucherPage, voucherTotalPages);
+  const pagedVouchers = filteredVouchers.slice(
+    (safeVoucherPage - 1) * VOUCHER_PAGE_SIZE,
+    safeVoucherPage * VOUCHER_PAGE_SIZE,
+  );
 
   return (
     <div className="space-y-6">
@@ -104,28 +139,79 @@ export function VouchersPage({
         </div>
         {isOwner ? (
           <Button onClick={() => setModalOpen(true)}>
-            <Plus size={16} weight="bold" />
+            <Add size={17} color="currentColor" variant="Linear" />
             Tạo mã giảm giá
           </Button>
         ) : null}
       </div>
+
+      {/* Voucher Filter Bar */}
+      <Card className="flex-row flex-wrap items-center justify-between gap-3 p-3.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <SearchInput
+            value={voucherSearch}
+            onChange={(val) => {
+              setVoucherSearch(val);
+              setVoucherPage(1);
+            }}
+            placeholder="Tìm mã code hoặc tên chương trình..."
+            className="w-full sm:w-[240px]"
+          />
+          <SelectField
+            value={typeFilter}
+            onChange={(val) => {
+              setTypeFilter(val);
+              setVoucherPage(1);
+            }}
+            ariaLabel="Lọc loại giảm giá"
+            options={[
+              { value: '', label: 'Mọi loại giảm giá' },
+              {
+                value: VoucherDiscountType.PERCENTAGE,
+                label: 'Giảm theo %',
+              },
+              {
+                value: VoucherDiscountType.FIXED_AMOUNT,
+                label: 'Giảm tiền mặt (₫)',
+              },
+            ]}
+            className="w-[185px]"
+          />
+          <SelectField
+            value={statusFilter}
+            onChange={(val) => {
+              setStatusFilter(val as 'all' | 'active' | 'paused');
+              setVoucherPage(1);
+            }}
+            ariaLabel="Lọc trạng thái voucher"
+            options={[
+              { value: 'all', label: 'Mọi trạng thái' },
+              { value: 'active', label: 'Đang chạy' },
+              { value: 'paused', label: 'Tạm dừng' },
+            ]}
+            className="w-[165px]"
+          />
+        </div>
+        <Badge variant="brand">{filteredVouchers.length} mã</Badge>
+      </Card>
 
       {query.isLoading ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Skeleton className="h-36 w-full rounded-2xl" />
           <Skeleton className="h-36 w-full rounded-2xl" />
         </div>
-      ) : vouchers.length === 0 ? (
+      ) : filteredVouchers.length === 0 ? (
         <Card className="p-10">
           <EmptyState
-            icon={<Tag size={28} weight="duotone" />}
-            title="Chưa có mã giảm giá nào"
-            description="Tạo mã ưu đãi đầu tiên để thu hút khách đặt lịch qua Bookly."
+            icon={<TicketDiscount size={28} color="currentColor" variant="Bulk" />}
+            title="Không tìm thấy mã giảm giá phù hợp"
+            description="Thử thay đổi bộ lọc hoặc tạo mã ưu đãi mới cho cửa hàng."
           />
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {vouchers.map((v) => (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {pagedVouchers.map((v) => (
             <Card key={v.id} className="flex flex-col gap-3 p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -147,7 +233,11 @@ export function VouchersPage({
                     variant="secondary"
                     disabled={toggleMutation.isPending}
                     onClick={() =>
-                      toggleMutation.mutate({ id: v.id, isActive: !v.isActive })
+                      setToggleTarget({
+                        id: v.id,
+                        code: v.code,
+                        nextActive: !v.isActive,
+                      })
                     }
                   >
                     {v.isActive ? 'Tạm dừng' : 'Bật lại'}
@@ -183,6 +273,17 @@ export function VouchersPage({
               </div>
             </Card>
           ))}
+          </div>
+          <Card className="overflow-hidden">
+            <PaginationBar
+              page={safeVoucherPage}
+              totalPages={voucherTotalPages}
+              total={filteredVouchers.length}
+              pageSize={VOUCHER_PAGE_SIZE}
+              onPageChange={setVoucherPage}
+              itemLabel="mã giảm giá"
+            />
+          </Card>
         </div>
       )}
 
@@ -218,53 +319,65 @@ export function VouchersPage({
               <label className="mb-1 block text-xs font-semibold text-atelier-muted">
                 Loại giảm giá
               </label>
-              <select
+              <SelectField
                 value={discountType}
-                onChange={(e) =>
-                  setDiscountType(e.target.value as VoucherDiscountType)
-                }
-                className="h-10 w-full rounded-lg border border-atelier-border-strong bg-atelier-surface px-3 text-sm text-atelier-text"
-              >
-                <option value={VoucherDiscountType.PERCENTAGE}>
-                  Theo phần trăm (%)
-                </option>
-                <option value={VoucherDiscountType.FIXED_AMOUNT}>
-                  Số tiền cố định (đ)
-                </option>
-              </select>
+                onChange={(val) => setDiscountType(val as VoucherDiscountType)}
+                ariaLabel="Loại giảm giá"
+                options={[
+                  {
+                    value: VoucherDiscountType.PERCENTAGE,
+                    label: 'Theo phần trăm (%)',
+                  },
+                  {
+                    value: VoucherDiscountType.FIXED_AMOUNT,
+                    label: 'Số tiền cố định (đ)',
+                  },
+                ]}
+                className="w-full min-w-0"
+              />
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-atelier-muted">
-                Giá trị ({discountType === VoucherDiscountType.PERCENTAGE ? '%' : 'đ'})
+                Giá trị ({discountType === VoucherDiscountType.PERCENTAGE ? '%' : 'VNĐ'})
               </label>
-              <Input
-                type="number"
-                value={discountValue}
-                onChange={(e) => setDiscountValue(e.target.value)}
-              />
+              {discountType === VoucherDiscountType.PERCENTAGE ? (
+                <Input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={discountValue}
+                  onChange={(e) => setDiscountValue(e.target.value)}
+                />
+              ) : (
+                <CurrencyInput
+                  value={discountValue}
+                  onChange={setDiscountValue}
+                  placeholder="50.000"
+                />
+              )}
             </div>
           </div>
           <div className="grid grid-cols-3 gap-3">
             {discountType === VoucherDiscountType.PERCENTAGE ? (
               <div>
                 <label className="mb-1 block text-xs font-semibold text-atelier-muted">
-                  Giảm tối đa (đ)
+                  Giảm tối đa (VNĐ)
                 </label>
-                <Input
-                  type="number"
+                <CurrencyInput
                   value={maxDiscountAmount}
-                  onChange={(e) => setMaxDiscountAmount(e.target.value)}
+                  onChange={setMaxDiscountAmount}
+                  placeholder="50.000"
                 />
               </div>
             ) : null}
             <div>
               <label className="mb-1 block text-xs font-semibold text-atelier-muted">
-                Đơn tối thiểu (đ)
+                Đơn tối thiểu (VNĐ)
               </label>
-              <Input
-                type="number"
+              <CurrencyInput
                 value={minOrderAmount}
-                onChange={(e) => setMinOrderAmount(e.target.value)}
+                onChange={setMinOrderAmount}
+                placeholder="100.000"
               />
             </div>
             <div>
@@ -295,6 +408,33 @@ export function VouchersPage({
           </div>
         </div>
       </DialogModal>
+
+      <ConfirmDialog
+        open={Boolean(toggleTarget)}
+        onOpenChange={(open) => {
+          if (!open) setToggleTarget(null);
+        }}
+        status={toggleTarget?.nextActive ? 'accent' : 'warning'}
+        title={
+          toggleTarget?.nextActive
+            ? `Kích hoạt lại mã ${toggleTarget.code}?`
+            : `Tạm dừng mã giảm giá ${toggleTarget?.code ?? ''}?`
+        }
+        description={
+          toggleTarget?.nextActive
+            ? 'Khách hàng sẽ có thể áp dụng lại mã ưu đãi này ngay khi đặt lịch trên Bookly.'
+            : 'Khách hàng đặt lịch mới sẽ không thể áp dụng mã này cho đến khi bạn bật lại.'
+        }
+        confirmLabel={toggleTarget?.nextActive ? 'Bật lại ngay' : 'Tạm dừng mã'}
+        isLoading={toggleMutation.isPending}
+        onConfirm={() => {
+          if (!toggleTarget) return;
+          toggleMutation.mutate(
+            { id: toggleTarget.id, isActive: toggleTarget.nextActive },
+            { onSettled: () => setToggleTarget(null) },
+          );
+        }}
+      />
     </div>
   );
 }

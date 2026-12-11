@@ -1,29 +1,39 @@
 import { useEffect } from 'react';
-import * as Dialog from '@radix-ui/react-dialog';
+import { Modal } from '@heroui/react';
 import { Command } from 'cmdk';
 import {
+  Building,
   Calendar,
   Chart2,
+  Gift,
   Logout,
+  MessageText,
   Moon,
   Notification,
   People,
   Scissor,
+  Setting2,
   ShieldTick,
   Star1,
   Sun1,
   TicketDiscount,
-} from 'iconsax-reactjs';
+  User,
+} from './Icons';
 import { useThemeStore } from '../../shared/store/useThemeStore';
 
 export type AdminTabKey =
   | 'overview'
   | 'bookings'
+  | 'chat'
+  | 'customers'
   | 'services'
   | 'staff'
+  | 'branches'
+  | 'packages'
   | 'reviews'
   | 'vouchers'
   | 'notifications'
+  | 'settings'
   | 'platformUsers';
 
 export function CommandMenu({
@@ -63,14 +73,17 @@ export function CommandMenu({
   };
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-stone-950/50 backdrop-blur-[2px]" />
-        <Dialog.Content
+    <Modal.Backdrop
+      isOpen={open}
+      onOpenChange={onOpenChange}
+      variant="blur"
+      className="z-50"
+    >
+      <Modal.Container placement="top" size="md" className="pt-[12vh]">
+        <Modal.Dialog
           aria-label="Bảng lệnh nhanh"
-          className="fixed top-[18%] left-1/2 z-50 w-full max-w-lg -translate-x-1/2 px-4 focus:outline-none"
+          className="w-full max-w-lg overflow-hidden rounded-2xl bg-transparent p-0 shadow-none"
         >
-          <Dialog.Title className="sr-only">Tìm nhanh chức năng</Dialog.Title>
           <Command className="shadow-2xl">
             <Command.Input placeholder="Tìm nhanh trang, thao tác hoặc đổi giao diện... (ESC để đóng)" />
             <Command.List>
@@ -90,9 +103,31 @@ export function CommandMenu({
                     onSelect={() => runAndClose(() => onSelectTab('bookings'))}
                   >
                     <Calendar size={17} color="currentColor" variant="Bulk" />
-                    <span>Lịch hẹn &amp; Điều phối</span>
+                    <span>Lịch hẹn &amp; Lịch thợ</span>
                   </Command.Item>
                 ) : null}
+                {canViewBusiness ? (
+                  <Command.Item
+                    onSelect={() => runAndClose(() => onSelectTab('chat'))}
+                  >
+                    <MessageText size={17} color="currentColor" variant="Bulk" />
+                    <span>Tin nhắn khách hàng</span>
+                  </Command.Item>
+                ) : null}
+                {canViewBusiness ? (
+                  <Command.Item
+                    onSelect={() => runAndClose(() => onSelectTab('customers'))}
+                  >
+                    <User size={17} color="currentColor" variant="Bulk" />
+                    <span>Khách hàng CRM &amp; Danh sách chờ</span>
+                  </Command.Item>
+                ) : null}
+                <Command.Item
+                  onSelect={() => runAndClose(() => onSelectTab('settings'))}
+                >
+                  <Setting2 size={17} color="currentColor" variant="Bulk" />
+                  <span>Cài đặt Cửa hàng &amp; Tài khoản</span>
+                </Command.Item>
                 {canViewOverview ? (
                   <Command.Item
                     onSelect={() => runAndClose(() => onSelectTab('services'))}
@@ -106,7 +141,23 @@ export function CommandMenu({
                     onSelect={() => runAndClose(() => onSelectTab('staff'))}
                   >
                     <People size={17} color="currentColor" variant="Bulk" />
-                    <span>Đội ngũ Nhân viên</span>
+                    <span>Đội ngũ &amp; Ca làm việc</span>
+                  </Command.Item>
+                ) : null}
+                {canViewOverview ? (
+                  <Command.Item
+                    onSelect={() => runAndClose(() => onSelectTab('branches'))}
+                  >
+                    <Building size={17} color="currentColor" variant="Bulk" />
+                    <span>Chi nhánh &amp; Giờ mở cửa</span>
+                  </Command.Item>
+                ) : null}
+                {canViewBusiness ? (
+                  <Command.Item
+                    onSelect={() => runAndClose(() => onSelectTab('packages'))}
+                  >
+                    <Gift size={17} color="currentColor" variant="Bulk" />
+                    <span>Gói liệu trình &amp; Thẻ buổi</span>
                   </Command.Item>
                 ) : null}
                 {canViewBusiness ? (
@@ -164,8 +215,8 @@ export function CommandMenu({
               </Command.Group>
             </Command.List>
           </Command>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 }

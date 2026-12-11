@@ -6,7 +6,6 @@ import {
   IsEnum,
   IsOptional,
   IsString,
-  IsUrl,
   Matches,
   MaxLength,
   MinLength,
@@ -47,13 +46,19 @@ export class CreateBusinessDto {
 
   @ApiPropertyOptional({ example: 'https://cdn.bookly.vn/logo.png' })
   @IsOptional()
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
+  @IsString()
+  @Matches(/^(\/uploads\/|https?:\/\/)/, {
+    message: 'Logo URL must be a valid http(s) URL or /uploads/ path',
+  })
   @MaxLength(1000)
   logoUrl?: string;
 
   @ApiPropertyOptional({ example: 'https://cdn.bookly.vn/cover.jpg' })
   @IsOptional()
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
+  @IsString()
+  @Matches(/^(\/uploads\/|https?:\/\/)/, {
+    message: 'Cover URL must be a valid http(s) URL or /uploads/ path',
+  })
   @MaxLength(1000)
   coverUrl?: string;
 

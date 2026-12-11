@@ -17,7 +17,7 @@ import {
   CloseCircle,
   Notification,
   NotificationBing,
-} from 'iconsax-react-nativejs';
+} from '../../shared/components/Icons';
 import { NotificationType, type NotificationItem } from '@bookly/shared-types';
 import type { RootStackParamList } from '../../navigation/types';
 import { notificationsApi } from '../../shared/api/notificationsApi';

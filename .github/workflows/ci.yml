@@ -1,0 +1,111 @@
+name: Bookly CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-build:
+    name: Typecheck, Lint, Build & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma Client
+        run: pnpm --filter @bookly/api prisma:generate
+
+      - name: Build shared packages
+        run: pnpm build:shared
+
+      - name: Typecheck workspace
+        run: pnpm typecheck
+
+      - name: Lint workspace
+        run: pnpm lint
+
+      - name: Build API & Web Admin
+        run: pnpm build:api && pnpm build:admin
+
+      - name: Run API unit tests
+        run: pnpm test:api
+
+  api-e2e:
+    name: API E2E & Concurrency Tests (PostgreSQL 16)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: bookly
+          POSTGRES_PASSWORD: bookly_ci_password
+          POSTGRES_DB: bookly_test
+          TZ: UTC
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd="pg_isready -U bookly -d bookly_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://bookly:bookly_ci_password@localhost:5433/bookly_test?schema=public
+      TEST_DATABASE_URL: postgresql://bookly:bookly_ci_password@localhost:5433/bookly_test?schema=public
+      JWT_ACCESS_SECRET: ci-test-jwt-secret-must-be-at-least-32-characters-long
+      JWT_ACCESS_EXPIRES_IN_SECONDS: '900'
+      REFRESH_TOKEN_EXPIRES_IN_DAYS: '30'
+      CORS_ORIGINS: http://localhost:5173
+      THROTTLE_TTL_MS: '60000'
+      THROTTLE_LIMIT: '1000'
+      MAIL_PROVIDER: console
+      STORAGE_PROVIDER: local
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Enable PostgreSQL extensions
+        run: |
+          psql "$DATABASE_URL" -c 'CREATE EXTENSION IF NOT EXISTS "pgcrypto";'
+          psql "$DATABASE_URL" -c 'CREATE EXTENSION IF NOT EXISTS "btree_gist";'
+
+      - name: Generate Prisma Client & deploy migrations
+        run: |
+          pnpm --filter @bookly/api prisma:generate
+          pnpm --filter @bookly/api exec prisma migrate deploy
+
+      - name: Build shared packages
+        run: pnpm build:shared
+
+      - name: Run API E2E & concurrency test suite
+        run: pnpm test:api:e2e

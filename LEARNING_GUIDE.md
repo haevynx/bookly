@@ -245,10 +245,29 @@ Khi kết nối Mobile với một Backend bảo mật cao (Refresh Token Rotati
    - Không `DELETE` cứng dòng `users` vì khóa ngoại `bookings` cần giữ sổ sách doanh thu cửa hàng; thay vào đó ghi `deletedAt`, `isActive = false`, ẩn danh `email`/`phone` và thu hồi toàn bộ `refresh_tokens` trong 1 transaction.
 4. **Haversine Distance & Graceful Shutdown:**
    - Tính khoảng cách đường chim bay theo tọa độ WGS-84 ngay bằng pure function (`geo.helper.ts`), không cần cài PostGIS cho MVP. Bật `app.enableShutdownHooks()` và `clearInterval` trong `BookingReminderService.onModuleDestroy()` để server tắt êm không rò rỉ kết nối DB hay timer.
+5. **Web Admin Commercial Operations (CRM, Waitlist, Loyalty Adjust & Walk-in Idempotency):**
+   - **Tái sử dụng lõi Booking 3 lớp cho Walk-in:** Quầy lễ tân gọi cùng endpoint `POST /bookings` kèm `bookedForName`/`bookedForPhone` và header `Idempotency-Key` (`crypto.randomUUID()`), nên dù 1 lễ tân và 1 khách mobile bấm cùng 1 slot ở cùng mili-giây, `pg_advisory_xact_lock` + PostgreSQL Exclusion Constraint vẫn đảm bảo không bao giờ double booking.
+   - **CRM Aggregation & Manual Loyalty Ledger:** Không tạo bảng dư thừa khi chưa cần — `GET /businesses/:businessId/customers` tổng hợp trực tiếp từ `bookings` + `loyalty_accounts` + hồ sơ tóc trên `users` theo tenant `businessId`, còn điều chỉnh tem thủ công (`POST .../loyalty-adjust`) chạy trong `$transaction` và luôn ghi `LoyaltyTransaction` kèm lý do để kiểm toán minh bạch.
+   - **UTF-8 BOM cho xuất CSV tiếng Việt (`\uFEFF`):** Microsoft Excel trên Windows/macOS mặc định đoán sai encoding nếu file CSV không có tiền tố BOM UTF-8; thêm `\uFEFF` ở đầu chuỗi CSV giúp bảng lương, lịch hẹn và danh bạ khách mở ra đúng dấu tiếng Việt ngay lập tức.
 
 ---
 
-## 9. Lộ trình kiến thức Backend & Full-Stack theo từng Phase
+## 9. Kiến thức Backend & DevOps đã thực hành trong Phase 7 *(Production Engineering)*
+
+1. **Fail-Fast Production Env Hardening (`apps/api/src/config/env.validation.ts`):**
+   - Dùng `z.superRefine()` để chặn lỗi cấu hình ngay khi container vừa khởi động: từ chối `JWT_ACCESS_SECRET` còn chữ placeholder dev khi `NODE_ENV=production`, tự động tắt Swagger (`SWAGGER_ENABLED=false`) để không lộ bản đồ API công khai, và bắt buộc đủ bộ khóa khi bật `MAIL_PROVIDER=resend` hoặc `STORAGE_PROVIDER=s3`.
+2. **Adapter Pattern không thừa thãi cho Mail & Object Storage (`MailService` & `ObjectStorageService`):**
+   - Thay vì cài hàng chục MB SDK nặng (`@aws-sdk/client-s3`, `nodemailer`), dự án tự ký **AWS Signature Version 4** thuần bằng `node:crypto` + native `fetch` (~160 dòng, test được hoàn toàn deterministic) và gọi thẳng Resend HTTPS API. Nhờ `@Global()` module + `@Optional()` DI, môi trường dev chạy không cần tài khoản cloud nào mà production chỉ cần đổi `.env` là chuyển sang Cloudflare R2 / AWS S3 + Resend ngay lập tức.
+3. **Multi-Stage Docker Build & Non-Root Container (`infrastructure/docker/api.Dockerfile`):**
+   - Tách 3 stage (`deps` → `builder` → `runner`): image cuối chỉ giữ `dist/`, Prisma client và `prod` dependencies, chạy bằng user `bookly` (không phải `root`), và chạy `npx prisma migrate deploy` tự động trước `node dist/main.js` kèm `HEALTHCHECK` gọi `/api/v1/health`.
+4. **Nginx Reverse Proxy Same-Origin (`infrastructure/docker/nginx.admin.conf`):**
+   - Phục vụ SPA Web Admin cùng nguồn gốc với `/api/` và `/uploads/` (kèm `client_max_body_size 55m` cho video MP4/MOV và HTTP Range streaming), giúp triệt tiêu rắc rối CORS, gắn Security Headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`) và cache bất biến 1 năm cho `/assets/`.
+5. **Vite Code-Splitting (`apps/admin/vite.config.ts` & `App.tsx`):**
+   - Dùng `React.lazy` cho toàn bộ 13 trang và `manualChunks` tách `recharts` (`vendor-charts`), `framer-motion` (`vendor-motion`), `@heroui/react` (`vendor-heroui`) — trình duyệt chỉ tải thư viện biểu đồ khi mở trang Tổng quan, giảm mạnh thời gian tải màn hình đăng nhập và màn vận hành hằng ngày.
+
+---
+
+## 10. Lộ trình kiến thức Backend & Full-Stack theo từng Phase
 
 | Phase | Kiến thức bạn đã học & thực hành | Trạng thái |
 | :---: | :--- | :---: |
@@ -259,4 +278,4 @@ Khi kết nối Mobile với một Backend bảo mật cao (Refresh Token Rotati
 | **Phase 4** | Interactive Transactions (`$transaction`), PostgreSQL Advisory Locks (`pg_advisory_xact_lock`), Deadlock-safe lock ordering, Exclusion Constraint (`23P01`), Availability Engine + Timezone, State Machine, Concurrency Testing | 🟢 Đã hoàn thành |
 | **Phase 5** | Full-Stack Integration: Keychain token storage, Single-Flight Refresh Token queue, `Idempotency-Key` lifecycle, `409 Conflict` UX trên Bare React Native | 🟢 Đã hoàn thành |
 | **Phase 6** | Event-driven trong Monolith (`EventEmitter2` cho Notifications), SQL Aggregation (`groupBy`/`aggregate`) cho Analytics, Vite/CJS Monorepo resolution, Web Admin (`apps/admin`) | 🟢 Đã hoàn thành |
-| **Phase 7** | Security Hardening, Multi-stage Docker Build, GitHub Actions CI với PostgreSQL service, Nginx Reverse Proxy | 🟡 Sắp tới |
+| **Phase 7** | Security Hardening, Pluggable Mail/S3 SigV4, Vite Code-Splitting, Multi-stage Docker Build, GitHub Actions CI với PostgreSQL service, Nginx Reverse Proxy & Backup | 🟢 Đã hoàn thành |

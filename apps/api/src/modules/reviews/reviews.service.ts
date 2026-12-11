@@ -12,6 +12,7 @@ import {
   BusinessStatus,
   type ReviewItem,
 } from '@bookly/shared-types';
+import { saveBase64Image } from '../../common/utils/image-upload.util';
 import { PrismaService } from '../../database/prisma.service';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { ListReviewsQueryDto } from './dto/list-reviews-query.dto';
@@ -27,6 +28,8 @@ const REVIEW_SELECT = {
   branchRating: true,
   staffRating: true,
   comment: true,
+  photoUrls: true,
+  photosCount: true,
   ownerReply: true,
   ownerRepliedAt: true,
   createdAt: true,
@@ -40,6 +43,19 @@ type ReviewRecord = Prisma.ReviewGetPayload<{ select: typeof REVIEW_SELECT }>;
 @Injectable()
 export class ReviewsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async uploadReviewPhoto(
+    userId: string,
+    dataUrl: string,
+  ): Promise<{ url: string }> {
+    const url = await saveBase64Image({
+      dataUrl,
+      subdir: 'reviews',
+      prefix: userId.slice(0, 8),
+      maxBytes: 2 * 1024 * 1024,
+    });
+    return { url };
+  }
 
   async createReview(
     customerId: string,
@@ -90,6 +106,11 @@ export class ReviewsService {
       });
     }
 
+    const sanitizedPhotos = (dto.photoUrls ?? [])
+      .map((u) => u.trim())
+      .filter(Boolean)
+      .slice(0, 3);
+
     const created = await this.prisma.$transaction(async (tx) => {
       const review = await tx.review.create({
         data: {
@@ -101,6 +122,8 @@ export class ReviewsService {
           branchRating: dto.branchRating,
           staffRating: dto.staffRating,
           comment: dto.comment && dto.comment.length > 0 ? dto.comment : null,
+          photoUrls: sanitizedPhotos,
+          photosCount: sanitizedPhotos.length,
         },
         select: REVIEW_SELECT,
       });
@@ -193,10 +216,11 @@ export class ReviewsService {
     const where: Prisma.ReviewWhereInput = {
       branchId,
       ...(query.staffId ? { staffId: query.staffId } : {}),
+      ...(query.withPhotos ? { photosCount: { gt: 0 } } : {}),
     };
     const skip = (query.page - 1) * query.limit;
 
-    const [rows, total, grouped] = await this.prisma.$transaction([
+    const [rows, total, grouped, photosCount] = await this.prisma.$transaction([
       this.prisma.review.findMany({
         where,
         orderBy: { createdAt: 'desc' },
@@ -210,6 +234,9 @@ export class ReviewsService {
         where: { branchId },
         _count: { id: true },
         orderBy: { branchRating: 'asc' },
+      }),
+      this.prisma.review.count({
+        where: { branchId, photosCount: { gt: 0 } },
       }),
     ]);
 
@@ -231,6 +258,7 @@ export class ReviewsService {
       summary: {
         ratingAvg: Number(branch.ratingAvg),
         reviewCount: branch.reviewCount,
+        photosCount,
         breakdown,
       },
       reviews: rows.map((r) => this.serializeReview(r)),
@@ -319,6 +347,9 @@ export class ReviewsService {
       branchRating: record.branchRating,
       staffRating: record.staffRating,
       comment: record.comment,
+      photoUrls: Array.isArray(record.photoUrls)
+        ? record.photoUrls.filter((u): u is string => typeof u === 'string')
+        : [],
       ownerReply: record.ownerReply,
       ownerRepliedAt: record.ownerRepliedAt
         ? record.ownerRepliedAt.toISOString()

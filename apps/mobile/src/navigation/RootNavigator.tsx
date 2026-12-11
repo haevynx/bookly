@@ -13,7 +13,7 @@ import {
   Notification,
   ProfileCircle,
   SearchNormal1,
-} from 'iconsax-react-nativejs';
+} from '../shared/components/Icons';
 import { BookingDetailScreen } from '../features/appointments/BookingDetailScreen';
 import { MyAppointmentsScreen } from '../features/appointments/MyAppointmentsScreen';
 import { RescheduleBookingScreen } from '../features/appointments/RescheduleBookingScreen';
@@ -29,6 +29,8 @@ import { StaffSelectionScreen } from '../features/booking/StaffSelectionScreen';
 import { BranchDetailScreen } from '../features/businesses/BranchDetailScreen';
 import { BusinessDetailScreen } from '../features/businesses/BusinessDetailScreen';
 import { SearchScreen } from '../features/businesses/SearchScreen';
+import { ChatInboxScreen } from '../features/chat/ChatInboxScreen';
+import { ChatThreadScreen } from '../features/chat/ChatThreadScreen';
 import { HomeScreen } from '../features/home/HomeScreen';
 import { NotificationsScreen } from '../features/notifications/NotificationsScreen';
 import { OnboardingScreen } from '../features/onboarding/OnboardingScreen';
@@ -37,6 +39,8 @@ import { ChangePasswordScreen } from '../features/profile/ChangePasswordScreen';
 import { EditProfileScreen } from '../features/profile/EditProfileScreen';
 import { HelpSupportScreen } from '../features/profile/HelpSupportScreen';
 import { LegalDocumentScreen } from '../features/profile/LegalDocumentScreen';
+import { LoyaltyCardsScreen } from '../features/profile/LoyaltyCardsScreen';
+import { PackagesWalletScreen } from '../features/profile/PackagesWalletScreen';
 import { ProfileScreen } from '../features/profile/ProfileScreen';
 import { SavedAndWaitlistScreen } from '../features/profile/SavedAndWaitlistScreen';
 import { SettingsScreen } from '../features/profile/SettingsScreen';
@@ -335,6 +339,10 @@ export function RootNavigator(): React.JSX.Element {
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="EditProfile" component={EditProfileScreen} />
       <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
+      <Stack.Screen name="LoyaltyCards" component={LoyaltyCardsScreen} />
+      <Stack.Screen name="PackagesWallet" component={PackagesWalletScreen} />
+      <Stack.Screen name="ChatInbox" component={ChatInboxScreen} />
+      <Stack.Screen name="ChatThread" component={ChatThreadScreen} />
       <Stack.Screen
         name="SavedAndWaitlist"
         component={SavedAndWaitlistScreen}

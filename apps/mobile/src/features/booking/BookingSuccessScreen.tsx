@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { CalendarAdd, TickCircle, Ticket } from 'iconsax-react-nativejs';
+import { CalendarAdd, TickCircle, Ticket } from '../../shared/components/Icons';
 import type { RootStackParamList } from '../../navigation/types';
 import { FadeInView } from '../../shared/components/AnimatedPrimitives';
 import { BookingQrCode } from '../../shared/components/BookingQrCode';
@@ -30,7 +30,7 @@ export function BookingSuccessScreen({
   const { booking } = route.params;
   const { colors, isDark } = useTheme();
   const { t } = useI18n();
-  const styles = useMemo(() => createStyles(colors), [colors]);
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const statusMeta = getBookingStatusMeta(booking.status);
 
   return (
@@ -58,7 +58,7 @@ export function BookingSuccessScreen({
               <View style={styles.ticketHeaderLeft}>
                 <Ticket
                   size={18}
-                  color={isDark ? '#B84A24' : colors.brandLight}
+                  color={colors.brandLight}
                   variant="Bulk"
                 />
                 <Text style={styles.ticketCode}>{booking.bookingCode}</Text>
@@ -151,7 +151,7 @@ export function BookingSuccessScreen({
             />
             <Button
               label={t.bookingFlow.backHome}
-              variant="secondary"
+              variant="ghost"
               onPress={() =>
                 navigation.reset({
                   index: 0,
@@ -166,7 +166,7 @@ export function BookingSuccessScreen({
   );
 }
 
-const createStyles = (colors: AppColorPalette) =>
+const createStyles = (colors: AppColorPalette, isDark: boolean) =>
   StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.background },
   container: {
@@ -205,12 +205,14 @@ const createStyles = (colors: AppColorPalette) =>
     ...shadows.floating,
   },
   ticketHeader: {
-    backgroundColor: colors.primary,
+    backgroundColor: isDark ? '#241F1B' : '#161514',
     paddingHorizontal: 18,
     paddingVertical: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    borderBottomWidth: isDark ? HAIRLINE : 0,
+    borderBottomColor: 'rgba(255,255,255,0.06)',
   },
   ticketHeaderLeft: {
     flexDirection: 'row',
@@ -220,7 +222,7 @@ const createStyles = (colors: AppColorPalette) =>
   ticketCode: {
     fontSize: 15.5,
     fontWeight: '700',
-    color: colors.primaryForeground,
+    color: '#FFFFFF',
     letterSpacing: 0.5,
     fontVariant: ['tabular-nums'],
   },

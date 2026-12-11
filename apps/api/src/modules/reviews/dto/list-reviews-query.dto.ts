@@ -14,4 +14,10 @@ export class ListReviewsQueryDto extends PaginationQueryDto {
   @Transform(({ value }) => value === 'true' || value === true)
   @IsBoolean()
   unansweredOnly?: boolean;
+
+  @ApiPropertyOptional({ description: 'Only return reviews that include photos' })
+  @IsOptional()
+  @Transform(({ value }) => value === 'true' || value === true)
+  @IsBoolean()
+  withPhotos?: boolean;
 }

@@ -1,31 +1,35 @@
 import React, { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight2,
   Calendar,
   Gift,
   Heart,
+  InfoCircle,
   Key,
   LogoutCurve,
-  Note,
+  MessageText,
   Setting2,
-  TickCircle,
+  Ticket,
   User,
-} from 'iconsax-react-nativejs';
+} from '../../shared/components/Icons';
 import type {
   CustomerTabParamList,
   RootStackParamList,
 } from '../../navigation/types';
 import { authApi } from '../../shared/api/authApi';
+import { chatApi } from '../../shared/api/chatApi';
 import { loyaltyApi } from '../../shared/api/loyaltyApi';
+import { packagesApi } from '../../shared/api/packagesApi';
 import { usersApi } from '../../shared/api/usersApi';
+import { clearOfflineBookings } from '../../shared/storage/offlineBookingCache';
 import {
   AnimatedPressable,
   FadeInView,
@@ -53,15 +57,15 @@ export function ProfileScreen(): React.JSX.Element {
   const navigation = useNavigation<ProfileNavProp>();
   const queryClient = useQueryClient();
   const { colors } = useTheme();
-  const { t } = useI18n();
-
+  const { t, language } = useI18n();
+  const isVi = language === 'vi';
   const authStatus = useAuthStore((s) => s.status);
-  const storedUser = useAuthStore((s) => s.user);
+  const user = useAuthStore((s) => s.user);
   const refreshToken = useAuthStore((s) => s.refreshToken);
   const clearSession = useAuthStore((s) => s.clearSession);
 
-  const [showLogoutSheet, setShowLogoutSheet] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [showLogoutSheet, setShowLogoutSheet] = useState(false);
 
   const meQuery = useQuery({
     queryKey: ['me'],
@@ -75,23 +79,53 @@ export function ProfileScreen(): React.JSX.Element {
     enabled: authStatus === 'authenticated',
   });
 
-  const redeemMutation = useMutation({
-    mutationFn: (businessId: string) => loyaltyApi.redeemReward(businessId),
-    onSuccess: (voucher) => {
-      void queryClient.invalidateQueries({ queryKey: ['myLoyalty'] });
-      Alert.alert(
-        'Đổi ưu đãi thành công!',
-        `Mã giảm giá 50.000đ của bạn là:\n${voucher.code}\n\nNhập mã này ở bước Xác nhận đặt lịch để sử dụng ngay.`,
-      );
-    },
-    onError: (err) => {
-      Alert.alert('Chưa thể đổi ưu đãi', err.message);
-    },
+  const packagesQuery = useQuery({
+    queryKey: ['myPackages'],
+    queryFn: () => packagesApi.listMyPackages(),
+    enabled: authStatus === 'authenticated',
   });
 
-  const activeUser = meQuery.data ?? storedUser;
+  const conversationsQuery = useQuery({
+    queryKey: ['myConversations'],
+    queryFn: () => chatApi.listMyConversations(),
+    enabled: authStatus === 'authenticated',
+  });
 
-  const handleLogout = async (allDevices: boolean) => {
+  const activeUser = meQuery.data ?? user;
+  const loyaltyAccounts = loyaltyQuery.data ?? [];
+  const redeemableCount = loyaltyAccounts.filter(
+    (acc) => acc.canRedeemReward,
+  ).length;
+  const loyaltyValueLabel =
+    redeemableCount > 0
+      ? isVi
+        ? `Đổi ${redeemableCount} quà`
+        : `${redeemableCount} reward`
+      : loyaltyAccounts.length > 0
+        ? isVi
+          ? `${loyaltyAccounts.length} thẻ`
+          : `${loyaltyAccounts.length} cards`
+        : undefined;
+
+  const totalRemainingSessions = (packagesQuery.data ?? [])
+    .filter((p) => p.isUsable)
+    .reduce((sum, p) => sum + p.remainingSessions, 0);
+  const packagesValueLabel =
+    totalRemainingSessions > 0
+      ? isVi
+        ? `${totalRemainingSessions} buổi`
+        : `${totalRemainingSessions} left`
+      : undefined;
+
+  const unreadChats = conversationsQuery.data?.totalUnread ?? 0;
+  const chatValueLabel =
+    unreadChats > 0
+      ? isVi
+        ? `${unreadChats} mới`
+        : `${unreadChats} new`
+      : undefined;
+
+  const executeLogout = async (allDevices: boolean) => {
     setLoggingOut(true);
     try {
       if (allDevices) {
@@ -103,8 +137,12 @@ export function ProfileScreen(): React.JSX.Element {
       // Clear local session even if server token was already expired
     } finally {
       await clearSession();
+      await clearOfflineBookings();
       queryClient.removeQueries({ queryKey: ['myBookings'] });
       queryClient.removeQueries({ queryKey: ['me'] });
+      queryClient.removeQueries({ queryKey: ['myLoyalty'] });
+      queryClient.removeQueries({ queryKey: ['myPackages'] });
+      queryClient.removeQueries({ queryKey: ['myConversations'] });
       queryClient.removeQueries({ queryKey: ['notifications'] });
       setLoggingOut(false);
       setShowLogoutSheet(false);
@@ -200,102 +238,8 @@ export function ProfileScreen(): React.JSX.Element {
               </FadeInView>
             ) : null}
 
-            {(loyaltyQuery.data ?? []).length > 0 ? (
-              <>
-                <SectionLabel title="Thẻ tích điểm thành viên" />
-                <FadeInView delay={20}>
-                  <View style={styles.loyaltyStack}>
-                    {(loyaltyQuery.data ?? []).map((acc) => (
-                      <Card key={acc.id} style={styles.loyaltyCard}>
-                        <View style={styles.loyaltyHeader}>
-                          <View style={styles.loyaltyTitleCol}>
-                            <View style={styles.loyaltyTitleRow}>
-                              <Gift
-                                size={16}
-                                color={colors.brand}
-                                variant="Bulk"
-                              />
-                              <Text
-                                style={[
-                                  styles.loyaltyBizName,
-                                  { color: colors.textPrimary },
-                                ]}
-                                numberOfLines={1}
-                              >
-                                {acc.businessName}
-                              </Text>
-                            </View>
-                            <Text
-                              style={[
-                                styles.loyaltySub,
-                                { color: colors.textMuted },
-                              ]}
-                            >
-                              {acc.stampsCount}/{acc.stampsTarget} tem ·{' '}
-                              {acc.pointsBalance} điểm tích lũy
-                            </Text>
-                          </View>
-                        </View>
-
-                        <View style={styles.stampsRow}>
-                          {Array.from({ length: acc.stampsTarget }).map(
-                            (_, idx) => {
-                              const filled = idx < acc.stampsCount;
-                              return (
-                                <View
-                                  key={`${acc.id}-st-${idx}`}
-                                  style={[
-                                    styles.stampCircle,
-                                    {
-                                      backgroundColor: filled
-                                        ? colors.brand
-                                        : colors.surfaceMuted,
-                                    },
-                                  ]}
-                                >
-                                  <TickCircle
-                                    size={18}
-                                    color={
-                                      filled ? colors.white : colors.textMuted
-                                    }
-                                    variant={filled ? 'Bold' : 'Linear'}
-                                  />
-                                </View>
-                              );
-                            },
-                          )}
-                        </View>
-
-                        {acc.canRedeemReward ? (
-                          <Button
-                            variant="brand"
-                            label="Đổi 5 tem lấy Voucher 50.000đ"
-                            loading={redeemMutation.isPending}
-                            onPress={() =>
-                              redeemMutation.mutate(acc.businessId)
-                            }
-                          />
-                        ) : (
-                          <Text
-                            style={[
-                              styles.loyaltyHint,
-                              { color: colors.textSecondary },
-                            ]}
-                          >
-                            Hoàn tất thêm{' '}
-                            {Math.max(0, acc.stampsTarget - acc.stampsCount)}{' '}
-                            lượt cắt nữa để nhận mã giảm 50.000đ.
-                          </Text>
-                        )}
-                      </Card>
-                    ))}
-                  </View>
-                </FadeInView>
-              </>
-            ) : null}
-
             <SectionLabel title={t.profile.accountSection} />
-            <FadeInView delay={35}>
+            <FadeInView delay={30}>
               <Card style={styles.groupedCard}>
                 <SettingsRow
                   icon={<User size={18} color={colors.brand} variant="Bulk" />}
@@ -314,6 +258,52 @@ export function ProfileScreen(): React.JSX.Element {
                   onPress={() => navigation.navigate('ChangePassword')}
                 />
                 <SettingsRow
+                  icon={<Gift size={18} color={colors.brand} variant="Bulk" />}
+                  iconBg={colors.brandSurface}
+                  title={
+                    isVi ? 'Thẻ tích điểm thành viên' : 'Member Loyalty Cards'
+                  }
+                  subtitle={
+                    isVi
+                      ? 'Tích 5 tem đổi ngay voucher 50.000đ'
+                      : 'Collect 5 stamps for a 50k reward voucher'
+                  }
+                  value={loyaltyValueLabel}
+                  onPress={() => navigation.navigate('LoyaltyCards')}
+                />
+                <SettingsRow
+                  icon={
+                    <Ticket size={18} color={colors.secondary} variant="Bulk" />
+                  }
+                  iconBg={colors.secondarySurface}
+                  title={
+                    isVi ? 'Gói liệu trình & Thẻ buổi' : 'Service Packages'
+                  }
+                  subtitle={
+                    isVi
+                      ? 'Theo dõi số buổi còn lại & trừ buổi lúc đặt lịch'
+                      : 'Track remaining sessions and redeem at checkout'
+                  }
+                  value={packagesValueLabel}
+                  onPress={() => navigation.navigate('PackagesWallet')}
+                />
+                <SettingsRow
+                  icon={
+                    <MessageText size={18} color={colors.brand} variant="Bulk" />
+                  }
+                  iconBg={colors.brandSurface}
+                  title={
+                    isVi ? 'Tin nhắn với cửa hàng' : 'Shop Messages'
+                  }
+                  subtitle={
+                    isVi
+                      ? 'Trao đổi kiểu tóc, gửi ảnh mẫu & hỗ trợ lịch'
+                      : 'Chat with shops, send hair photos & booking help'
+                  }
+                  value={chatValueLabel}
+                  onPress={() => navigation.navigate('ChatInbox')}
+                />
+                <SettingsRow
                   icon={
                     <Calendar size={18} color={colors.info} variant="Bulk" />
                   }
@@ -323,10 +313,16 @@ export function ProfileScreen(): React.JSX.Element {
                   onPress={() => navigation.navigate('AppointmentsTab')}
                 />
                 <SettingsRow
-                  icon={<Heart size={18} color="#EF4444" variant="Bulk" />}
+                  icon={
+                    <Heart size={18} color={colors.danger} variant="Bulk" />
+                  }
                   iconBg={colors.dangerSurface}
-                  title={t.profile.savedWaitlist}
-                  subtitle={t.profile.savedWaitlistSub}
+                  title={isVi ? 'Đã lưu & Danh sách chờ' : 'Saved & Waitlist'}
+                  subtitle={
+                    isVi
+                      ? 'Tiệm yêu thích và thông báo slot trống'
+                      : 'Favorite shops and open-slot alerts'
+                  }
                   onPress={() => navigation.navigate('SavedAndWaitlist')}
                   isLast
                 />
@@ -336,24 +332,22 @@ export function ProfileScreen(): React.JSX.Element {
         )}
 
         <SectionLabel title={t.profile.appSection} />
-        <FadeInView delay={70}>
+        <FadeInView delay={65}>
           <Card style={styles.groupedCard}>
             <SettingsRow
               icon={
-                <Setting2
-                  size={18}
-                  color={colors.textPrimary}
-                  variant="Bulk"
-                />
+                <Setting2 size={18} color={colors.brand} variant="Bulk" />
               }
-              iconBg={colors.surfaceMuted}
+              iconBg={colors.brandSurface}
               title={t.profile.settings}
               subtitle={t.profile.settingsSub}
               onPress={() => navigation.navigate('Settings')}
             />
             <SettingsRow
-              icon={<Note size={18} color={colors.brand} variant="Bulk" />}
-              iconBg={colors.brandSurface}
+              icon={
+                <InfoCircle size={18} color={colors.info} variant="Bulk" />
+              }
+              iconBg={colors.infoSurface}
               title={t.profile.help}
               subtitle={t.profile.helpSub}
               onPress={() => navigation.navigate('HelpSupport')}
@@ -363,11 +357,15 @@ export function ProfileScreen(): React.JSX.Element {
         </FadeInView>
 
         {authStatus === 'authenticated' ? (
-          <FadeInView delay={100}>
+          <FadeInView delay={95}>
             <Card style={styles.groupedCard}>
               <SettingsRow
                 icon={
-                  <LogoutCurve size={18} color={colors.danger} variant="Bulk" />
+                  <LogoutCurve
+                    size={18}
+                    color={colors.danger}
+                    variant="Bulk"
+                  />
                 }
                 iconBg={colors.dangerSurface}
                 title={t.profile.logout}
@@ -383,29 +381,32 @@ export function ProfileScreen(): React.JSX.Element {
       <BottomSheetModal
         visible={showLogoutSheet}
         title={t.profile.logoutSheetTitle}
-        onClose={() => {
-          if (!loggingOut) setShowLogoutSheet(false);
-        }}
+        onClose={() => setShowLogoutSheet(false)}
       >
         <Text style={[styles.sheetDesc, { color: colors.textSecondary }]}>
           {t.profile.logoutSheetDesc}
         </Text>
         <View style={styles.sheetActions}>
           <Button
+            variant="danger"
             label={t.profile.logoutThisDevice}
-            variant="secondary"
             loading={loggingOut}
             onPress={() => {
-              void handleLogout(false);
+              void executeLogout(false);
             }}
           />
           <Button
+            variant="secondary"
             label={t.profile.logoutAllDevices}
-            variant="danger"
-            disabled={loggingOut}
+            loading={loggingOut}
             onPress={() => {
-              void handleLogout(true);
+              void executeLogout(true);
             }}
+          />
+          <Button
+            variant="ghost"
+            label={t.common.cancel}
+            onPress={() => setShowLogoutSheet(false)}
           />
         </View>
       </BottomSheetModal>
@@ -454,53 +455,6 @@ const styles = StyleSheet.create({
   bannerPhone: {
     fontSize: 13,
     fontVariant: ['tabular-nums'],
-  },
-  loyaltyStack: {
-    gap: 12,
-  },
-  loyaltyCard: {
-    gap: 12,
-  },
-  loyaltyHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  loyaltyTitleCol: {
-    flex: 1,
-    gap: 2,
-  },
-  loyaltyTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  loyaltyBizName: {
-    flex: 1,
-    fontSize: 15.5,
-    fontWeight: '700',
-  },
-  loyaltySub: {
-    fontSize: 12.5,
-    fontVariant: ['tabular-nums'],
-  },
-  stampsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingVertical: 2,
-  },
-  stampCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loyaltyHint: {
-    fontSize: 12.5,
-    lineHeight: 18,
   },
   groupedCard: {
     paddingVertical: 4,

@@ -83,6 +83,18 @@ enum DevicePlatform {
   WEB
 }
 
+enum ChatSenderRole {
+  CUSTOMER
+  SHOP
+}
+
+enum CustomerPackageStatus {
+  ACTIVE
+  EXHAUSTED
+  EXPIRED
+  CANCELLED
+}
+
 // ============================================================================
 // Group A: Authentication & Users
 // ============================================================================
@@ -94,6 +106,9 @@ model User {
   passwordHash    String       @map("password_hash") @db.VarChar(255)
   fullName        String       @map("full_name") @db.VarChar(120)
   avatarUrl       String?      @map("avatar_url") @db.Text
+  hairType        String?      @map("hair_type") @db.VarChar(60)
+  styleNote       String?      @map("style_note") @db.Text
+  allergyNote     String?      @map("allergy_note") @db.VarChar(255)
   platformRole    PlatformRole @default(USER) @map("platform_role")
   isActive        Boolean      @default(true) @map("is_active")
   emailVerifiedAt DateTime?    @map("email_verified_at") @db.Timestamptz(6)
@@ -116,6 +131,9 @@ model User {
   passwordResetTokens    PasswordResetToken[]
   deviceTokens           DeviceToken[]
   clientErrorLogs        ClientErrorLog[]
+  conversations          Conversation[]
+  sentChatMessages       ChatMessage[]
+  customerPackages       CustomerPackage[]
 
   @@index([email])
   @@map("users")
@@ -174,6 +192,9 @@ model Business {
   vouchers          Voucher[]
   loyaltyAccounts   LoyaltyAccount[]
   waitlistEntries   WaitlistEntry[]
+  conversations     Conversation[]
+  servicePackages   ServicePackage[]
+  customerPackages  CustomerPackage[]
 
   @@index([ownerId])
   @@index([status, category])
@@ -239,6 +260,8 @@ model Branch {
   favoritedBy    FavoriteBranch[]
   vouchers       Voucher[]
   waitlistEntries WaitlistEntry[]
+  conversations   Conversation[]
+  servicePackages ServicePackage[]
 
   @@index([businessId])
   @@index([city, district, isActive])
@@ -461,6 +484,10 @@ model Booking {
   totalPriceAmount     Int           @map("total_price_amount")
   voucherId            String?       @map("voucher_id") @db.Uuid
   voucherCodeSnapshot  String?       @map("voucher_code_snapshot") @db.VarChar(40)
+  customerPackageId    String?       @map("customer_package_id") @db.Uuid
+  packageNameSnapshot  String?       @map("package_name_snapshot") @db.VarChar(150)
+  bookedForName        String?       @map("booked_for_name") @db.VarChar(120)
+  bookedForPhone       String?       @map("booked_for_phone") @db.VarChar(20)
   checkedInAt          DateTime?     @map("checked_in_at") @db.Timestamptz(6)
   reminderSentAt       DateTime?     @map("reminder_sent_at") @db.Timestamptz(6)
   currency             String        @default("VND") @db.VarChar(3)
@@ -482,10 +509,12 @@ model Booking {
   staff           Staff                  @relation(fields: [staffId], references: [id], onDelete: Restrict)
   cancelledByUser User?                  @relation("CancelledBookings", fields: [cancelledBy], references: [id], onDelete: SetNull)
   voucher         Voucher?               @relation(fields: [voucherId], references: [id], onDelete: SetNull)
+  customerPackage CustomerPackage?       @relation(fields: [customerPackageId], references: [id], onDelete: SetNull)
   items           BookingItem[]
   statusHistories BookingStatusHistory[]
   review          Review?
   loyaltyTxs      LoyaltyTransaction[]
+  conversations   Conversation[]
 
   @@index([branchId, startAt, status])
   @@index([staffId, startAt, status])
@@ -562,6 +591,8 @@ model Review {
   branchRating   Int       @map("branch_rating") @db.SmallInt
   staffRating    Int       @map("staff_rating") @db.SmallInt
   comment        String?   @db.Text
+  photoUrls      Json      @default("[]") @map("photo_urls")
+  photosCount    Int       @default(0) @map("photos_count") @db.SmallInt
   ownerReply     String?   @map("owner_reply") @db.Text
   ownerRepliedAt DateTime? @map("owner_replied_at") @db.Timestamptz(6)
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -574,6 +605,7 @@ model Review {
   customer User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
   @@index([branchId, createdAt(sort: Desc)])
+  @@index([branchId, photosCount, createdAt(sort: Desc)])
   @@index([businessId, createdAt(sort: Desc)])
   @@index([staffId, createdAt(sort: Desc)])
   @@index([customerId])
@@ -756,4 +788,100 @@ model ClientErrorLog {
   @@index([createdAt(sort: Desc)])
   @@index([platform, createdAt(sort: Desc)])
   @@map("client_error_logs")
+}
+
+// ============================================================================
+// Group K: Mobile Completeness — 1-on-1 Chat & Service Packages (Multi-Session)
+// ============================================================================
+
+model Conversation {
+  id                  String    @id @default(uuid()) @db.Uuid
+  businessId          String    @map("business_id") @db.Uuid
+  branchId            String    @map("branch_id") @db.Uuid
+  customerId          String    @map("customer_id") @db.Uuid
+  lastBookingId       String?   @map("last_booking_id") @db.Uuid
+  lastMessageText     String?   @map("last_message_text") @db.VarChar(300)
+  lastMessageAt       DateTime  @default(now()) @map("last_message_at") @db.Timestamptz(6)
+  customerUnreadCount Int       @default(0) @map("customer_unread_count")
+  shopUnreadCount     Int       @default(0) @map("shop_unread_count")
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  business    Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  branch      Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  customer    User          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  lastBooking Booking?      @relation(fields: [lastBookingId], references: [id], onDelete: SetNull)
+  messages    ChatMessage[]
+
+  @@unique([branchId, customerId])
+  @@index([customerId, lastMessageAt(sort: Desc)])
+  @@index([businessId, lastMessageAt(sort: Desc)])
+  @@map("conversations")
+}
+
+model ChatMessage {
+  id             String         @id @default(uuid()) @db.Uuid
+  conversationId String         @map("conversation_id") @db.Uuid
+  senderUserId   String?        @map("sender_user_id") @db.Uuid
+  senderRole     ChatSenderRole @map("sender_role")
+  content        String?        @db.Text
+  imageUrl       String?        @map("image_url") @db.Text
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderUser   User?        @relation(fields: [senderUserId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+  @@map("chat_messages")
+}
+
+model ServicePackage {
+  id                   String   @id @default(uuid()) @db.Uuid
+  businessId           String   @map("business_id") @db.Uuid
+  branchId             String?  @map("branch_id") @db.Uuid
+  name                 String   @db.VarChar(150)
+  description          String?  @db.Text
+  totalSessions        Int      @map("total_sessions") @db.SmallInt
+  priceAmount          Int      @map("price_amount")
+  originalPriceAmount  Int      @map("original_price_amount")
+  validityDays         Int      @default(180) @map("validity_days") @db.SmallInt
+  applicableServiceIds Json     @default("[]") @map("applicable_service_ids")
+  isActive             Boolean  @default(true) @map("is_active")
+  sortOrder            Int      @default(0) @map("sort_order") @db.SmallInt
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  business         Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  branch           Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  customerPackages CustomerPackage[]
+
+  @@index([businessId, isActive, sortOrder])
+  @@index([branchId, isActive])
+  @@map("service_packages")
+}
+
+model CustomerPackage {
+  id                  String                @id @default(uuid()) @db.Uuid
+  userId              String                @map("user_id") @db.Uuid
+  businessId          String                @map("business_id") @db.Uuid
+  packageId           String                @map("package_id") @db.Uuid
+  packageNameSnapshot String                @map("package_name_snapshot") @db.VarChar(150)
+  totalSessions       Int                   @map("total_sessions") @db.SmallInt
+  usedSessions        Int                   @default(0) @map("used_sessions") @db.SmallInt
+  remainingSessions   Int                   @map("remaining_sessions") @db.SmallInt
+  pricePaidAmount     Int                   @map("price_paid_amount")
+  status              CustomerPackageStatus @default(ACTIVE)
+  purchasedAt         DateTime              @default(now()) @map("purchased_at") @db.Timestamptz(6)
+  expiresAt           DateTime              @map("expires_at") @db.Timestamptz(6)
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  package  ServicePackage @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  bookings Booking[]
+
+  @@index([userId, status, expiresAt])
+  @@index([businessId, userId])
+  @@map("customer_packages")
 }

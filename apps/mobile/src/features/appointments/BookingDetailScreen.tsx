@@ -1,34 +1,58 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Alert,
+  ActivityIndicator,
+  Image,
   RefreshControl,
   ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
+import {
+  launchCamera,
+  launchImageLibrary,
+  type ImagePickerResponse,
+} from 'react-native-image-picker';
+import { Alert } from '../../shared/components/AlertDialog';
 import { Text } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarAdd,
+  Camera,
   CloseCircle,
   MessageText,
   Refresh2,
   Routing2,
   Star1,
-} from 'iconsax-react-nativejs';
+  WifiSquare,
+} from '../../shared/components/Icons';
 import { BookingStatus } from '@bookly/shared-types';
 import type { RootStackParamList } from '../../navigation/types';
 import { bookingsApi } from '../../shared/api/bookingsApi';
+import { chatApi } from '../../shared/api/chatApi';
 import { ApiClientError } from '../../shared/api/httpClient';
 import { reviewsApi } from '../../shared/api/reviewsApi';
+import type { BookingDetailItem } from '../../shared/api/types';
 import {
   AnimatedPressable,
   FadeInView,
 } from '../../shared/components/AnimatedPrimitives';
 import { BookingQrCode } from '../../shared/components/BookingQrCode';
+import {
+  type LightboxPhoto,
+  PhotoLightboxModal,
+} from '../../shared/components/PhotoLightboxModal';
 import { addBookingToCalendar } from '../../shared/utils/calendar';
+import { resolveMediaUrl } from '../../shared/utils/media';
+import {
+  requestCameraPermission,
+  requestPhotoLibraryPermission,
+} from '../../shared/utils/permissions';
+import {
+  loadOfflineBookingById,
+  upsertOfflineBooking,
+} from '../../shared/storage/offlineBookingCache';
 import {
   BottomSheetModal,
   Button,
@@ -75,10 +99,30 @@ export function BookingDetailScreen({
   const [branchRating, setBranchRating] = useState(5);
   const [staffRating, setStaffRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
+  const [reviewPhotoUrls, setReviewPhotoUrls] = useState<string[]>([]);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [openingChat, setOpeningChat] = useState(false);
+  const [offlineFallback, setOfflineFallback] = useState<{
+    booking: BookingDetailItem;
+    updatedAt: string;
+  } | null>(null);
+  const [lightboxPhotos, setLightboxPhotos] = useState<LightboxPhoto[]>([]);
+  const [lightboxIndex, setLightboxIndex] = useState(0);
+  const [showLightbox, setShowLightbox] = useState(false);
+
+  useEffect(() => {
+    void loadOfflineBookingById(bookingId).then((cached) => {
+      if (cached) setOfflineFallback(cached);
+    });
+  }, [bookingId]);
 
   const detailQuery = useQuery({
     queryKey: ['booking', bookingId],
-    queryFn: () => bookingsApi.getBookingDetail(bookingId),
+    queryFn: async () => {
+      const data = await bookingsApi.getBookingDetail(bookingId);
+      void upsertOfflineBooking(data);
+      return data;
+    },
   });
 
   const cancelMutation = useMutation({
@@ -101,24 +145,115 @@ export function BookingDetailScreen({
         branchRating,
         staffRating,
         comment: reviewComment.trim() || undefined,
+        ...(reviewPhotoUrls.length > 0 ? { photoUrls: reviewPhotoUrls } : {}),
       }),
     onSuccess: () => {
       setShowReviewSheet(false);
       setReviewComment('');
+      setReviewPhotoUrls([]);
       void queryClient.invalidateQueries({ queryKey: ['booking', bookingId] });
       void queryClient.invalidateQueries({ queryKey: ['branchReviews'] });
       void queryClient.invalidateQueries({ queryKey: ['branch'] });
       void queryClient.invalidateQueries({ queryKey: ['businesses'] });
       Alert.alert(
         'Cảm ơn bạn đã đánh giá!',
-        'Nhận xét của bạn giúp cộng đồng Bookly chọn tiệm dễ dàng hơn.',
+        'Nhận xét và hình ảnh của bạn giúp cộng đồng Bookly chọn tiệm dễ dàng hơn.',
       );
     },
   });
 
-  const booking = detailQuery.data;
+  const handleReviewPhotoPicked = async (response: ImagePickerResponse) => {
+    if (response.didCancel || !response.assets?.[0]?.base64) return;
+    const asset = response.assets[0];
+    const mime =
+      asset.type === 'image/png' || asset.type === 'image/webp'
+        ? asset.type
+        : 'image/jpeg';
+    setUploadingPhoto(true);
+    try {
+      const uploaded = await reviewsApi.uploadReviewPhoto(
+        `data:${mime};base64,${asset.base64}`,
+      );
+      setReviewPhotoUrls((prev) => [...prev, uploaded.url].slice(0, 3));
+    } catch (err) {
+      Alert.alert(
+        'Chưa thể tải ảnh',
+        err instanceof Error ? err.message : 'Vui lòng thử lại.',
+      );
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleAddReviewPhoto = () => {
+    if (reviewPhotoUrls.length >= 3 || uploadingPhoto) return;
+    const opts = {
+      mediaType: 'photo' as const,
+      includeBase64: true,
+      maxWidth: 1024,
+      maxHeight: 1024,
+      quality: 0.8 as const,
+      selectionLimit: 1,
+    };
+    Alert.alert('Thêm ảnh đánh giá', 'Chọn ảnh kiểu tóc thực tế (tối đa 3 ảnh)', [
+      {
+        text: 'Chọn từ thư viện',
+        onPress: () => {
+          void (async () => {
+            const ok = await requestPhotoLibraryPermission();
+            if (ok) {
+              void launchImageLibrary(opts, (r) => {
+                void handleReviewPhotoPicked(r);
+              });
+            }
+          })();
+        },
+      },
+      {
+        text: 'Chụp ảnh mới',
+        onPress: () => {
+          void (async () => {
+            const ok = await requestCameraPermission();
+            if (ok) {
+              void launchCamera(opts, (r) => {
+                void handleReviewPhotoPicked(r);
+              });
+            }
+          })();
+        },
+      },
+      { text: 'Hủy', style: 'cancel' },
+    ]);
+  };
+
+  const handleOpenChat = async () => {
+    if (!booking || openingChat) return;
+    setOpeningChat(true);
+    try {
+      const conv = await chatApi.openConversation({
+        branchId: booking.branch.id,
+        bookingId: booking.id,
+      });
+      navigation.navigate('ChatThread', {
+        conversationId: conv.id,
+        branchName: conv.branchName,
+        businessName: conv.businessName,
+      });
+    } catch (err) {
+      Alert.alert(
+        'Chưa thể mở hội thoại',
+        err instanceof Error ? err.message : 'Vui lòng thử lại.',
+      );
+    } finally {
+      setOpeningChat(false);
+    }
+  };
+
+  const showingOffline = detailQuery.isError && Boolean(offlineFallback);
+  const booking = detailQuery.data ?? (showingOffline ? offlineFallback?.booking : undefined);
   const canModify =
     booking &&
+    !showingOffline &&
     (booking.status === BookingStatus.PENDING ||
       booking.status === BookingStatus.CONFIRMED);
 
@@ -134,7 +269,7 @@ export function BookingDetailScreen({
 
       {detailQuery.isLoading ? (
         <CardSkeletonList count={3} />
-      ) : detailQuery.isError ? (
+      ) : detailQuery.isError && !showingOffline ? (
         <View style={styles.padded}>
           <ErrorBanner
             message={detailQuery.error.message}
@@ -161,6 +296,16 @@ export function BookingDetailScreen({
             />
           }
         >
+          {showingOffline ? (
+            <View style={styles.offlineBanner}>
+              <WifiSquare size={16} color={colors.warning} variant="Bold" />
+              <Text style={styles.offlineBannerText}>
+                Đang xem vé lưu ngoại tuyến · Mã QR bên dưới vẫn check-in bình
+                thường tại cửa hàng.
+              </Text>
+            </View>
+          ) : null}
+
           <SectionLabel title="Thông tin lịch hẹn" />
           <FadeInView delay={0}>
             <Card style={styles.card}>
@@ -185,28 +330,59 @@ export function BookingDetailScreen({
                   {booking.branch.addressLine}, {booking.branch.district}
                 </Text>
               </View>
-              <AnimatedPressable
-                style={styles.mapQuickBtn}
-                onPress={() =>
-                  promptOpenMaps({
-                    label: booking.branch.name,
-                    addressLine: booking.branch.addressLine,
-                    district: booking.branch.district,
-                    city: booking.branch.city,
-                  })
-                }
-                accessibilityRole="button"
-                accessibilityLabel="Chỉ đường trên bản đồ"
-              >
-                <Routing2 size={15} color={colors.brand} variant="Bold" />
-                <Text style={styles.mapQuickText}>
-                  Chỉ đường (Apple Maps / Google Maps)
-                </Text>
-              </AnimatedPressable>
+              <View style={styles.quickActionRow}>
+                <AnimatedPressable
+                  style={[styles.mapQuickBtn, styles.flexBtn]}
+                  onPress={() =>
+                    promptOpenMaps({
+                      label: booking.branch.name,
+                      addressLine: booking.branch.addressLine,
+                      district: booking.branch.district,
+                      city: booking.branch.city,
+                    })
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel="Chỉ đường trên bản đồ"
+                >
+                  <Routing2 size={15} color={colors.brand} variant="Bold" />
+                  <Text style={styles.mapQuickText}>Chỉ đường</Text>
+                </AnimatedPressable>
+                <AnimatedPressable
+                  style={[styles.chatQuickBtn, styles.flexBtn]}
+                  onPress={() => {
+                    void handleOpenChat();
+                  }}
+                  disabled={openingChat}
+                  accessibilityRole="button"
+                  accessibilityLabel="Nhắn tin cho tiệm"
+                >
+                  {openingChat ? (
+                    <ActivityIndicator size="small" color={colors.textPrimary} />
+                  ) : (
+                    <>
+                      <MessageText
+                        size={15}
+                        color={colors.textPrimary}
+                        variant="Bold"
+                      />
+                      <Text style={styles.chatQuickText}>Nhắn cho tiệm</Text>
+                    </>
+                  )}
+                </AnimatedPressable>
+              </View>
               <View style={styles.row}>
                 <Text style={styles.label}>Chuyên viên</Text>
                 <Text style={styles.value}>{booking.staff.displayName}</Text>
               </View>
+              {booking.bookedForName ? (
+                <View style={styles.row}>
+                  <Text style={styles.label}>Đặt hộ cho</Text>
+                  <Text style={styles.value}>
+                    {booking.bookedForName}
+                    {booking.bookedForPhone ? ` · ${booking.bookedForPhone}` : ''}
+                  </Text>
+                </View>
+              ) : null}
               {booking.customerNote ? (
                 <View style={styles.row}>
                   <Text style={styles.label}>Ghi chú</Text>
@@ -239,7 +415,9 @@ export function BookingDetailScreen({
               {(booking.discountAmount ?? 0) > 0 ? (
                 <View style={styles.row}>
                   <Text style={styles.label}>
-                    Mã ưu đãi ({booking.voucherCodeSnapshot ?? 'Voucher'})
+                    {booking.packageNameSnapshot
+                      ? `Gói liệu trình (${booking.packageNameSnapshot})`
+                      : `Mã ưu đãi (${booking.voucherCodeSnapshot ?? 'Voucher'})`}
                   </Text>
                   <Text style={styles.discountValue}>
                     -{formatVnd(booking.discountAmount ?? 0)}
@@ -307,6 +485,38 @@ export function BookingDetailScreen({
                       <Text style={styles.reviewBodyText}>
                         “{booking.review.comment}”
                       </Text>
+                    ) : null}
+                    {booking.review.photoUrls &&
+                    booking.review.photoUrls.length > 0 ? (
+                      <View style={styles.reviewPhotosRow}>
+                        {booking.review.photoUrls.map((rawUrl, idx) => {
+                          const resolved = resolveMediaUrl(rawUrl);
+                          if (!resolved) return null;
+                          return (
+                            <AnimatedPressable
+                              key={`${rawUrl}-${idx}`}
+                              onPress={() => {
+                                const photos = (booking.review?.photoUrls ?? [])
+                                  .map((u) => resolveMediaUrl(u))
+                                  .filter((u): u is string => Boolean(u))
+                                  .map((u, i) => ({
+                                    id: `rev-${i}`,
+                                    url: u,
+                                    caption: booking.review?.comment ?? undefined,
+                                  }));
+                                setLightboxPhotos(photos);
+                                setLightboxIndex(idx);
+                                setShowLightbox(true);
+                              }}
+                            >
+                              <Image
+                                source={{ uri: resolved }}
+                                style={styles.reviewPhotoThumb}
+                              />
+                            </AnimatedPressable>
+                          );
+                        })}
+                      </View>
                     ) : null}
                     {booking.review.ownerReply ? (
                       <View style={styles.replyCard}>
@@ -555,6 +765,57 @@ export function BookingDetailScreen({
           multiline
         />
 
+        <View style={styles.starPickerGroup}>
+          <Text style={styles.starPickerLabel}>
+            Ảnh thực tế ({reviewPhotoUrls.length}/3)
+          </Text>
+          <View style={styles.reviewPhotosRow}>
+            {reviewPhotoUrls.map((url, idx) => {
+              const resolved = resolveMediaUrl(url);
+              return (
+                <View key={`${url}-${idx}`} style={styles.uploadThumbWrap}>
+                  {resolved ? (
+                    <Image
+                      source={{ uri: resolved }}
+                      style={styles.reviewPhotoThumb}
+                    />
+                  ) : null}
+                  <AnimatedPressable
+                    style={styles.removeThumbBtn}
+                    onPress={() =>
+                      setReviewPhotoUrls((prev) =>
+                        prev.filter((_, i) => i !== idx),
+                      )
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel="Xóa ảnh"
+                  >
+                    <CloseCircle size={18} color={colors.white} variant="Bold" />
+                  </AnimatedPressable>
+                </View>
+              );
+            })}
+            {reviewPhotoUrls.length < 3 ? (
+              <AnimatedPressable
+                style={styles.addPhotoBox}
+                onPress={handleAddReviewPhoto}
+                disabled={uploadingPhoto}
+                accessibilityRole="button"
+                accessibilityLabel="Thêm ảnh đánh giá"
+              >
+                {uploadingPhoto ? (
+                  <ActivityIndicator size="small" color={colors.brand} />
+                ) : (
+                  <>
+                    <Camera size={20} color={colors.brand} variant="Bold" />
+                    <Text style={styles.addPhotoText}>Thêm ảnh</Text>
+                  </>
+                )}
+              </AnimatedPressable>
+            ) : null}
+          </View>
+        </View>
+
         <View style={styles.actionGroup}>
           <Button
             label="Gửi đánh giá"
@@ -570,6 +831,13 @@ export function BookingDetailScreen({
           />
         </View>
       </BottomSheetModal>
+
+      <PhotoLightboxModal
+        visible={showLightbox}
+        photos={lightboxPhotos}
+        initialIndex={lightboxIndex}
+        onClose={() => setShowLightbox(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -698,5 +966,84 @@ const createStyles = (colors: AppColorPalette) =>
   },
   starBtn: {
     padding: 4,
+  },
+  offlineBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: HAIRLINE,
+    borderColor: `${colors.warning}44`,
+    backgroundColor: colors.warningSurface,
+  },
+  offlineBannerText: {
+    flex: 1,
+    fontSize: 12.5,
+    lineHeight: 17,
+    fontWeight: '500',
+    color: colors.textPrimary,
+  },
+  quickActionRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 2,
+  },
+  flexBtn: { flex: 1 },
+  chatQuickBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: radii.full,
+    backgroundColor: colors.surfaceMuted,
+    marginTop: 2,
+  },
+  chatQuickText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: colors.textPrimary,
+  },
+  reviewPhotosRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 4,
+  },
+  reviewPhotoThumb: {
+    width: 72,
+    height: 72,
+    borderRadius: 12,
+    backgroundColor: colors.surfaceMuted,
+  },
+  uploadThumbWrap: {
+    position: 'relative',
+  },
+  removeThumbBtn: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    backgroundColor: 'rgba(22, 21, 20, 0.72)',
+    borderRadius: 12,
+  },
+  addPhotoBox: {
+    width: 72,
+    height: 72,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.brand,
+    backgroundColor: colors.brandSurface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  addPhotoText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.brand,
   },
 });

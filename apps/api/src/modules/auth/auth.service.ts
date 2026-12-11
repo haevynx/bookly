@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   Logger,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -15,6 +16,7 @@ import type {
 } from '@bookly/shared-types';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { MailService } from '../../common/mail/mail.service';
 import type { AppEnv } from '../../config/env.validation';
 import { PrismaService } from '../../database/prisma.service';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
@@ -70,6 +72,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService<AppEnv, true>,
+    @Optional() private readonly mailService?: MailService,
   ) {}
 
   async register(
@@ -424,15 +427,23 @@ export class AuthService {
       }),
     ]);
 
-    const nodeEnv = this.configService.get('NODE_ENV', { infer: true });
-    if (nodeEnv !== 'production') {
-      this.logger.log(
-        `[PasswordReset] Issued 6-digit OTP for ${user.email}: ${otp} (expires in ${expiresInMinutes}m)`,
-      );
+    if (this.mailService) {
+      await this.mailService.sendPasswordResetOtp({
+        to: user.email,
+        otp,
+        expiresInMinutes,
+      });
     } else {
-      this.logger.log(
-        `[PasswordReset] Issued password reset OTP for user ${user.id}`,
-      );
+      const nodeEnv = this.configService.get('NODE_ENV', { infer: true });
+      if (nodeEnv !== 'production') {
+        this.logger.log(
+          `[PasswordReset] Issued 6-digit OTP for ${user.email}: ${otp} (expires in ${expiresInMinutes}m)`,
+        );
+      } else {
+        this.logger.log(
+          `[PasswordReset] Issued password reset OTP for user ${user.id}`,
+        );
+      }
     }
 
     return genericResponse;

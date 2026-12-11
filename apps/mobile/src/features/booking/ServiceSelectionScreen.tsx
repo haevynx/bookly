@@ -10,7 +10,7 @@ import {
   Clock,
   Scissor,
   TickCircle,
-} from 'iconsax-react-nativejs';
+} from '../../shared/components/Icons';
 import type { RootStackParamList } from '../../navigation/types';
 import { businessesApi } from '../../shared/api/businessesApi';
 import type { PublicBranchServiceItem } from '../../shared/api/types';
@@ -38,7 +38,7 @@ import {
   type AppColorPalette,
   useTheme,
 } from '../../shared/theme/ThemeProvider';
-import { radii, spacing } from '../../shared/theme/tokens';
+import { HAIRLINE, spacing } from '../../shared/theme/tokens';
 import { formatDuration, formatVnd } from '../../shared/utils/format';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ServiceSelection'>;
@@ -116,12 +116,12 @@ export function ServiceSelectionScreen({
                   accent={isSelected}
                 />
                 {isSelected ? (
-                  <TickCircle size={28} color={colors.brand} variant="Bold" />
+                  <TickCircle size={30} color={colors.brand} variant="Bold" />
                 ) : (
                   <View style={styles.addCircle}>
                     <Add
-                      size={17}
-                      color={colors.textSecondary}
+                      size={16}
+                      color={colors.textPrimary}
                       variant="Linear"
                     />
                   </View>
@@ -256,10 +256,12 @@ const createStyles = (colors: AppColorPalette) =>
   duration: { fontSize: 12.5, color: colors.textMuted, fontWeight: '500' },
   rightCol: { alignItems: 'flex-end', gap: 10 },
   addCircle: {
-    width: 28,
-    height: 28,
-    borderRadius: radii.full,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     backgroundColor: colors.surfaceMuted,
+    borderWidth: HAIRLINE,
+    borderColor: colors.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },

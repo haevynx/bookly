@@ -1,50 +1,195 @@
+/* Tailwind CSS v4 - Must be first */
 @import 'tailwindcss';
+
+/* HeroUI v3 styles - Must be immediately after Tailwind */
+@import '@heroui/styles';
+
+/* Shared Bookly design tokens */
 @import '@bookly/design-tokens/css';
 
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
+
+/* Exact SF Pro Rounded font family synced from apps/mobile */
+@font-face {
+  font-family: 'SF Pro Rounded';
+  src: url('/fonts/SF-Pro-Rounded-Regular.otf') format('opentype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'SF Pro Rounded';
+  src: url('/fonts/SF-Pro-Rounded-Medium.otf') format('opentype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'SF Pro Rounded';
+  src: url('/fonts/SF-Pro-Rounded-Semibold.otf') format('opentype');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'SF Pro Rounded';
+  src: url('/fonts/SF-Pro-Rounded-Bold.otf') format('opentype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'SF Pro Rounded';
+  src: url('/fonts/SF-Pro-Rounded-Heavy.otf') format('opentype');
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
 
 @theme {
-  --font-display: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: 'Inter', 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'SF Pro Rounded', ui-rounded, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'SF Pro Rounded', ui-rounded, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Direct binding to @bookly/design-tokens CSS variables */
-  --color-atelier-bg: var(--bookly-bg-canvas);
-  --color-atelier-subtle: var(--bookly-bg-subtle);
-  --color-atelier-muted-bg: var(--bookly-bg-muted);
-  --color-atelier-surface: var(--bookly-surface);
-  --color-atelier-elevated: var(--bookly-surface-elevated);
-  --color-atelier-border: var(--bookly-border-default);
-  --color-atelier-border-subtle: var(--bookly-border-subtle);
-  --color-atelier-border-strong: var(--bookly-border-strong);
-  --color-atelier-text: var(--bookly-text-primary);
-  --color-atelier-secondary-text: var(--bookly-text-secondary);
-  --color-atelier-muted: var(--bookly-text-muted);
-  --color-atelier-brand: var(--bookly-accent);
-  --color-atelier-brand-hover: var(--bookly-accent-hover);
-  --color-atelier-brand-soft: var(--bookly-accent-soft);
-  --color-atelier-sage: var(--bookly-secondary);
-  --color-atelier-sage-soft: var(--bookly-secondary-soft);
+  /* Direct binding to HeroUI v3 + Bookly semantic tokens */
+  --color-atelier-bg: var(--background);
+  --color-atelier-subtle: var(--surface-secondary);
+  --color-atelier-muted-bg: var(--default);
+  --color-atelier-surface: var(--surface);
+  --color-atelier-elevated: var(--overlay);
+  --color-atelier-border: var(--border);
+  --color-atelier-border-subtle: var(--separator);
+  --color-atelier-border-strong: var(--border);
+  --color-atelier-text: var(--foreground);
+  --color-atelier-secondary-text: var(--foreground);
+  --color-atelier-muted: var(--muted);
+  --color-atelier-brand: var(--accent);
+  --color-atelier-brand-hover: oklch(0.555 0.17 39);
+  --color-atelier-brand-soft: color-mix(in oklch, var(--accent) 12%, transparent);
+  --color-atelier-sage: var(--success);
+  --color-atelier-sage-soft: color-mix(in oklch, var(--success) 13%, transparent);
+}
+
+/* ============================================================================
+ * Bookly 2026 Spatial Atelier Theme for HeroUI v3 (OKLCH)
+ * Inset Floating Workspace · Frosted Surfaces · Luminous Warm Copper Accent
+ * ============================================================================ */
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --radius: 0.875rem;
+  --field-radius: 0.75rem;
+
+  /* Bookly Warm Copper Accent (#D96838) */
+  --accent: oklch(0.62 0.168 41);
+  --accent-foreground: oklch(0.995 0 0);
+  --focus: var(--accent);
+
+  /* Inset Shell Backdrop (#F3F1EC) & Pure Elevated Workspace (#FFFFFF) */
+  --shell-bg: oklch(0.953 0.005 75);
+  --background: oklch(0.985 0.002 75);
+  --foreground: oklch(0.175 0.009 55);
+  --surface: oklch(1 0 0);
+  --surface-foreground: var(--foreground);
+  --surface-secondary: oklch(0.964 0.004 72);
+  --surface-secondary-foreground: var(--foreground);
+  --surface-tertiary: oklch(0.945 0.005 70);
+  --surface-tertiary-foreground: var(--foreground);
+  --overlay: oklch(1 0 0);
+  --overlay-foreground: var(--foreground);
+
+  --default: oklch(0.948 0.004 72);
+  --default-foreground: oklch(0.24 0.009 55);
+  --muted: oklch(0.505 0.011 60);
+
+  --border: oklch(0.915 0.006 68);
+  --separator: oklch(0.935 0.004 68);
+  --field-background: oklch(0.992 0.002 75);
+  --field-border-width: 1px;
+  --field-border: oklch(0.885 0.007 68);
+
+  --success: oklch(0.61 0.16 156);
+  --success-foreground: oklch(0.99 0 0);
+  --warning: oklch(0.76 0.155 72);
+  --warning-foreground: oklch(0.2 0.01 60);
+  --danger: oklch(0.58 0.205 25);
+  --danger-foreground: oklch(0.99 0 0);
+
+  --surface-shadow: 0 1px 2px rgba(18, 15, 12, 0.03), 0 8px 24px -12px rgba(18, 15, 12, 0.06);
+  --overlay-shadow: 0 24px 56px -16px rgba(18, 15, 12, 0.16), 0 0 0 1px rgba(18, 15, 12, 0.06);
+}
+
+.dark,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --radius: 0.875rem;
+  --field-radius: 0.75rem;
+
+  /* Luminous Copper for Dark Surfaces */
+  --accent: oklch(0.675 0.172 41);
+  --accent-foreground: oklch(0.995 0 0);
+  --focus: var(--accent);
+
+  /* Obsidian Deep Shell (#09090B) & Lifted Carbon Sheet (#111113) */
+  --shell-bg: oklch(0.115 0.005 55);
+  --background: oklch(0.145 0.005 55);
+  --foreground: oklch(0.965 0.004 70);
+  --surface: oklch(0.178 0.006 55);
+  --surface-foreground: var(--foreground);
+  --surface-secondary: oklch(0.215 0.007 55);
+  --surface-secondary-foreground: var(--foreground);
+  --surface-tertiary: oklch(0.255 0.008 55);
+  --surface-tertiary-foreground: var(--foreground);
+  --overlay: oklch(0.195 0.006 55);
+  --overlay-foreground: var(--foreground);
+
+  --default: oklch(0.235 0.007 55);
+  --default-foreground: oklch(0.945 0.004 70);
+  --muted: oklch(0.665 0.011 65);
+
+  --border: oklch(0.255 0.008 55);
+  --separator: oklch(0.23 0.007 55);
+  --field-background: oklch(0.155 0.006 55);
+  --field-border-width: 1px;
+  --field-border: oklch(0.285 0.008 55);
+
+  --success: oklch(0.69 0.165 156);
+  --success-foreground: oklch(0.14 0.01 156);
+  --warning: oklch(0.8 0.145 75);
+  --warning-foreground: oklch(0.18 0.01 60);
+  --danger: oklch(0.63 0.205 25);
+  --danger-foreground: oklch(0.99 0 0);
+
+  --surface-shadow: 0 1px 0 rgba(255, 255, 255, 0.045) inset, 0 12px 32px -16px rgba(0, 0, 0, 0.55);
+  --overlay-shadow: 0 28px 64px -16px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
 @layer base {
   html,
   body {
     font-family: var(--font-sans);
-    background-color: var(--bookly-bg-canvas);
-    color: var(--bookly-text-primary);
+    background-color: var(--shell-bg);
+    color: var(--foreground);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 
   h1,
   h2,
   h3 {
     font-family: var(--font-display);
+    letter-spacing: -0.02em;
   }
 
   button {
     cursor: pointer;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--foreground) 16%, transparent) transparent;
   }
 }
 
@@ -52,38 +197,78 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Command Palette (cmdk) bound to shared Bookly tokens */
+/* ============================================================================
+ * 2026 Bento & Spatial Glass Surface Utilities
+ * ============================================================================ */
+
+.bookly-shell-bg {
+  background-color: var(--shell-bg);
+  background-image:
+    radial-gradient(600px circle at 0% 0%, color-mix(in oklch, var(--accent) 8%, transparent), transparent 60%),
+    radial-gradient(500px circle at 100% 100%, color-mix(in oklch, var(--accent) 5%, transparent), transparent 60%);
+}
+
+.bookly-workspace-sheet {
+  background-color: var(--background);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.7) inset,
+    0 12px 36px -20px rgba(18, 15, 12, 0.14);
+}
+
+.dark .bookly-workspace-sheet {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.06) inset,
+    0 20px 56px -20px rgba(0, 0, 0, 0.7);
+}
+
+.bookly-bento-hero {
+  background:
+    radial-gradient(420px circle at 92% 8%, rgba(217, 104, 56, 0.34), transparent 58%),
+    radial-gradient(360px circle at 8% 100%, rgba(245, 158, 11, 0.16), transparent 60%),
+    linear-gradient(145deg, #161412 0%, #0d0c0b 100%);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.09) inset,
+    0 22px 48px -20px rgba(12, 10, 9, 0.55);
+}
+
+.bookly-dot-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Command Palette (cmdk) styled to match HeroUI v3 overlay */
 [cmdk-root] {
   width: 100%;
-  background: var(--bookly-surface);
-  border-radius: 12px;
+  background: var(--overlay);
+  border-radius: 20px;
   overflow: hidden;
-  border: 1px solid var(--bookly-border-default);
+  border: 1px solid var(--border);
+  box-shadow: var(--overlay-shadow);
 }
 
 [cmdk-input] {
   width: 100%;
-  padding: 13px 16px;
+  padding: 15px 18px;
   font-size: 14px;
   background: transparent;
-  color: var(--bookly-text-primary);
+  color: var(--foreground);
   border: none;
-  border-bottom: 1px solid var(--bookly-border-default);
+  border-bottom: 1px solid var(--separator);
   outline: none;
 }
 
 [cmdk-list] {
-  max-height: 340px;
+  max-height: 360px;
   overflow-y: auto;
-  padding: 6px;
+  padding: 8px;
 }
 
 [cmdk-group-heading] {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--bookly-text-muted);
+  letter-spacing: 0.07em;
+  color: var(--muted);
   padding: 8px 10px 4px;
 }
 
@@ -91,25 +276,25 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 10px;
-  border-radius: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
   font-size: 13.5px;
   font-weight: 500;
-  color: var(--bookly-text-primary);
+  color: var(--foreground);
   cursor: pointer;
-  transition: background-color 120ms ease;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
 [cmdk-item][data-selected='true'] {
-  background: var(--bookly-accent-soft);
-  color: var(--bookly-accent);
+  background: color-mix(in oklch, var(--accent) 13%, transparent);
+  color: var(--accent);
 }
 
 [cmdk-empty] {
-  padding: 28px;
+  padding: 32px;
   text-align: center;
   font-size: 13px;
-  color: var(--bookly-text-muted);
+  color: var(--muted);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -117,6 +302,7 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

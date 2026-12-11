@@ -203,4 +203,59 @@ export class LoyaltyService {
       isActive: voucher.isActive,
     };
   }
+
+  async adjustCustomerStamps(
+    businessId: string,
+    customerId: string,
+    stampsDelta: number,
+    reason: string,
+  ): Promise<{ stampsCount: number; lifetimeStamps: number }> {
+    if (stampsDelta === 0) {
+      throw new BadRequestException({
+        code: 'VALIDATION_ERROR',
+        message: 'Số tem điều chỉnh phải khác 0',
+      });
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.loyaltyAccount.findUnique({
+        where: { userId_businessId: { userId: customerId, businessId } },
+      });
+
+      const currentStamps = existing?.stampsCount ?? 0;
+      const nextStamps = Math.max(0, currentStamps + stampsDelta);
+      const actualDelta = nextStamps - currentStamps;
+
+      const account = await tx.loyaltyAccount.upsert({
+        where: { userId_businessId: { userId: customerId, businessId } },
+        create: {
+          userId: customerId,
+          businessId,
+          stampsCount: nextStamps,
+          lifetimeStamps: Math.max(0, stampsDelta),
+          pointsBalance: 0,
+        },
+        update: {
+          stampsCount: nextStamps,
+          ...(stampsDelta > 0
+            ? { lifetimeStamps: { increment: stampsDelta } }
+            : {}),
+        },
+      });
+
+      await tx.loyaltyTransaction.create({
+        data: {
+          accountId: account.id,
+          stampsDelta: actualDelta,
+          pointsDelta: 0,
+          reason: reason.trim(),
+        },
+      });
+
+      return {
+        stampsCount: account.stampsCount,
+        lifetimeStamps: account.lifetimeStamps,
+      };
+    });
+  }
 }

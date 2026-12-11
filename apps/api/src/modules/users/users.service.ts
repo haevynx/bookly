@@ -26,6 +26,9 @@ const USER_PROFILE_SELECT = {
   fullName: true,
   phone: true,
   avatarUrl: true,
+  hairType: true,
+  styleNote: true,
+  allergyNote: true,
   platformRole: true,
   isActive: true,
   emailVerifiedAt: true,
@@ -119,6 +122,11 @@ export class UsersService {
         ...(dto.fullName !== undefined ? { fullName: dto.fullName } : {}),
         ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
         ...(dto.avatarUrl !== undefined ? { avatarUrl: dto.avatarUrl } : {}),
+        ...(dto.hairType !== undefined ? { hairType: dto.hairType } : {}),
+        ...(dto.styleNote !== undefined ? { styleNote: dto.styleNote } : {}),
+        ...(dto.allergyNote !== undefined
+          ? { allergyNote: dto.allergyNote }
+          : {}),
       },
       select: USER_PROFILE_SELECT,
     });

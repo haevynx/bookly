@@ -1,19 +1,19 @@
 import React, { useRef, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
+import { Alert } from '../../shared/components/AlertDialog';
 import { Text } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeSlash, ShieldTick, TickCircle } from 'iconsax-react-nativejs';
+import { Eye, EyeSlash, ShieldTick, TickCircle } from '../../shared/components/Icons';
 import { z } from 'zod';
 import type { RootStackParamList } from '../../navigation/types';
 import { ApiClientError } from '../../shared/api/httpClient';

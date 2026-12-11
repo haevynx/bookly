@@ -1,4 +1,5 @@
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
+import { Alert } from '../components/AlertDialog';
 import type { BookingDetailItem } from '../api/types';
 
 function toGoogleCalendarTimestamp(iso: string): string {

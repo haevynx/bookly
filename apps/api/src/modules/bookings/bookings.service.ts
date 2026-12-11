@@ -11,6 +11,9 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 import {
   BookingStatus,
+  type BusinessCustomerDetail,
+  type BusinessCustomerSegment,
+  type BusinessCustomerSummary,
   BusinessMemberRole,
   BusinessStatus,
   PaymentMethod,
@@ -38,6 +41,7 @@ import { ListBusinessBookingsQueryDto } from './dto/list-business-bookings-query
 import { ListMyBookingsQueryDto } from './dto/list-my-bookings-query.dto';
 import { RejectBookingDto } from './dto/reject-booking.dto';
 import { RescheduleBookingDto } from './dto/reschedule-booking.dto';
+import { UpdateInternalNoteDto } from './dto/update-internal-note.dto';
 import { UpdatePaymentStatusDto } from './dto/update-payment-status.dto';
 import {
   assertCustomerCancellationAllowed,
@@ -107,6 +111,7 @@ const BOOKING_DETAIL_INCLUDE = {
       branchRating: true,
       staffRating: true,
       comment: true,
+      photoUrls: true,
       ownerReply: true,
       ownerRepliedAt: true,
       createdAt: true,
@@ -295,13 +300,80 @@ export class BookingsService {
             ? BookingStatus.CONFIRMED
             : BookingStatus.PENDING;
 
-          // 5b. Apply promotional voucher atomically inside the transaction if provided
+          // 5b. Apply Service Package (1 session) OR promotional voucher atomically
           const subtotalPriceAmount = chosen.totalPriceAmount;
           let discountAmount = 0;
           let voucherId: string | null = null;
           let voucherCodeSnapshot: string | null = null;
+          let customerPackageId: string | null = null;
+          let packageNameSnapshot: string | null = null;
+          let initialPaymentStatus: PaymentStatus = PaymentStatus.UNPAID;
 
-          if (dto.voucherCode && dto.voucherCode.trim().length > 0) {
+          const hasVoucher = Boolean(
+            dto.voucherCode && dto.voucherCode.trim().length > 0,
+          );
+          const hasPackage = Boolean(dto.customerPackageId);
+
+          if (hasVoucher && hasPackage) {
+            throw new BadRequestException({
+              code: 'VALIDATION_ERROR',
+              message:
+                'Không thể áp dụng đồng thời gói liệu trình và mã giảm giá.',
+            });
+          }
+
+          if (hasPackage && dto.customerPackageId) {
+            const pkg = await tx.customerPackage.findFirst({
+              where: {
+                id: dto.customerPackageId,
+                userId: customerId,
+                businessId: branch.businessId,
+              },
+            });
+            if (!pkg) {
+              throw new NotFoundException({
+                code: 'PACKAGE_NOT_FOUND',
+                message: 'Không tìm thấy gói dịch vụ áp dụng cho cửa hàng này.',
+              });
+            }
+            if (
+              pkg.status !== 'ACTIVE' ||
+              pkg.remainingSessions <= 0 ||
+              pkg.expiresAt <= now
+            ) {
+              throw new UnprocessableEntityException({
+                code: 'PACKAGE_UNUSABLE',
+                message: 'Gói dịch vụ đã hết lượt hoặc hết hạn sử dụng.',
+              });
+            }
+
+            const nextRemaining = pkg.remainingSessions - 1;
+            const consumed = await tx.customerPackage.updateMany({
+              where: {
+                id: pkg.id,
+                userId: customerId,
+                status: 'ACTIVE',
+                remainingSessions: { gt: 0 },
+                expiresAt: { gt: now },
+              },
+              data: {
+                usedSessions: { increment: 1 },
+                remainingSessions: { decrement: 1 },
+                ...(nextRemaining === 0 ? { status: 'EXHAUSTED' } : {}),
+              },
+            });
+            if (consumed.count === 0) {
+              throw new ConflictException({
+                code: 'PACKAGE_UNUSABLE',
+                message: 'Gói dịch vụ vừa hết lượt, vui lòng kiểm tra lại.',
+              });
+            }
+
+            customerPackageId = pkg.id;
+            packageNameSnapshot = pkg.packageNameSnapshot;
+            discountAmount = subtotalPriceAmount;
+            initialPaymentStatus = PaymentStatus.PAID;
+          } else if (hasVoucher && dto.voucherCode) {
             const applied =
               await this.vouchersService.consumeVoucherInTransaction(tx, {
                 businessId: branch.businessId,
@@ -341,9 +413,13 @@ export class BookingsService {
               totalPriceAmount: finalPriceAmount,
               voucherId,
               voucherCodeSnapshot,
+              customerPackageId,
+              packageNameSnapshot,
+              bookedForName: dto.bookedForName?.trim() || null,
+              bookedForPhone: dto.bookedForPhone?.trim() || null,
               currency: branch.currency,
               paymentMethod: PaymentMethod.PAY_AT_STORE,
-              paymentStatus: PaymentStatus.UNPAID,
+              paymentStatus: initialPaymentStatus,
               customerNote: dto.customerNote ?? null,
               idempotencyKey,
               items: {
@@ -517,6 +593,12 @@ export class BookingsService {
             OR: [
               { bookingCode: { contains: query.search, mode: 'insensitive' } },
               {
+                bookedForName: { contains: query.search, mode: 'insensitive' },
+              },
+              {
+                bookedForPhone: { contains: query.search, mode: 'insensitive' },
+              },
+              {
                 customer: {
                   fullName: { contains: query.search, mode: 'insensitive' },
                 },
@@ -596,23 +678,41 @@ export class BookingsService {
       });
     }
 
-    const updated = await this.prisma.booking.update({
-      where: { id: booking.id },
-      data: {
-        status: BookingStatus.CANCELLED,
-        cancellationReason: dto.reason?.trim() ?? null,
-        cancelledBy: actorUserId,
-        cancelledAt: new Date(),
-        statusHistories: {
-          create: {
-            fromStatus: currentStatus,
-            toStatus: BookingStatus.CANCELLED,
-            changedBy: actorUserId,
-            reason: dto.reason?.trim() ?? 'Cancelled by customer',
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (booking.customerPackageId) {
+        const pkg = await tx.customerPackage.findUnique({
+          where: { id: booking.customerPackageId },
+        });
+        if (pkg && pkg.usedSessions > 0) {
+          await tx.customerPackage.update({
+            where: { id: pkg.id },
+            data: {
+              usedSessions: { decrement: 1 },
+              remainingSessions: { increment: 1 },
+              status: pkg.expiresAt > new Date() ? 'ACTIVE' : 'EXPIRED',
+            },
+          });
+        }
+      }
+
+      return tx.booking.update({
+        where: { id: booking.id },
+        data: {
+          status: BookingStatus.CANCELLED,
+          cancellationReason: dto.reason?.trim() ?? null,
+          cancelledBy: actorUserId,
+          cancelledAt: new Date(),
+          statusHistories: {
+            create: {
+              fromStatus: currentStatus,
+              toStatus: BookingStatus.CANCELLED,
+              changedBy: actorUserId,
+              reason: dto.reason?.trim() ?? 'Cancelled by customer',
+            },
           },
         },
-      },
-      include: BOOKING_DETAIL_INCLUDE,
+        include: BOOKING_DETAIL_INCLUDE,
+      });
     });
 
     await this.emitBookingEvent(BOOKING_EVENTS.CANCELLED, updated, {
@@ -1039,6 +1139,294 @@ export class BookingsService {
     return this.serializeBooking(updated, true);
   }
 
+  async updateInternalNote(
+    bookingId: string,
+    actorUserId: string,
+    dto: UpdateInternalNoteDto,
+  ) {
+    const booking = await this.loadBookingForShopActor(bookingId, actorUserId);
+    const trimmed = dto.internalNote?.trim();
+
+    const updated = await this.prisma.booking.update({
+      where: { id: booking.id },
+      data: { internalNote: trimmed ? trimmed : null },
+      include: BOOKING_DETAIL_INCLUDE,
+    });
+
+    return this.serializeBooking(updated, true);
+  }
+
+  async listBusinessCustomers(
+    businessId: string,
+    filters?: { search?: string; segment?: string },
+  ): Promise<BusinessCustomerSummary[]> {
+    const [bookings, loyaltyAccounts] = await Promise.all([
+      this.prisma.booking.findMany({
+        where: { businessId, deletedAt: null },
+        select: {
+          customerId: true,
+          status: true,
+          totalPriceAmount: true,
+          startAt: true,
+          customer: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              phone: true,
+              avatarUrl: true,
+              hairType: true,
+              styleNote: true,
+              allergyNote: true,
+            },
+          },
+        },
+        orderBy: { startAt: 'desc' },
+      }),
+      this.prisma.loyaltyAccount.findMany({
+        where: { businessId },
+        select: {
+          userId: true,
+          stampsCount: true,
+          lifetimeStamps: true,
+        },
+      }),
+    ]);
+
+    const loyaltyMap = new Map(
+      loyaltyAccounts.map((acc) => [acc.userId, acc] as const),
+    );
+
+    const customerMap = new Map<
+      string,
+      {
+        customer: (typeof bookings)[number]['customer'];
+        totalBookings: number;
+        completedBookings: number;
+        cancelledBookings: number;
+        noShowBookings: number;
+        totalSpentAmount: number;
+        lastVisitAt: Date | null;
+      }
+    >();
+
+    for (const row of bookings) {
+      let entry = customerMap.get(row.customerId);
+      if (!entry) {
+        entry = {
+          customer: row.customer,
+          totalBookings: 0,
+          completedBookings: 0,
+          cancelledBookings: 0,
+          noShowBookings: 0,
+          totalSpentAmount: 0,
+          lastVisitAt: null,
+        };
+        customerMap.set(row.customerId, entry);
+      }
+
+      entry.totalBookings += 1;
+      if (row.status === BookingStatus.COMPLETED) {
+        entry.completedBookings += 1;
+        entry.totalSpentAmount += row.totalPriceAmount;
+      } else if (row.status === BookingStatus.CANCELLED) {
+        entry.cancelledBookings += 1;
+      } else if (row.status === BookingStatus.NO_SHOW) {
+        entry.noShowBookings += 1;
+      }
+
+      if (!entry.lastVisitAt || row.startAt > entry.lastVisitAt) {
+        entry.lastVisitAt = row.startAt;
+      }
+    }
+
+    const computeSegment = (e: {
+      completedBookings: number;
+      totalSpentAmount: number;
+      cancelledBookings: number;
+      noShowBookings: number;
+    }): BusinessCustomerSegment => {
+      if (e.noShowBookings >= 2 || (e.cancelledBookings >= 3 && e.completedBookings === 0)) {
+        return 'AT_RISK';
+      }
+      if (e.completedBookings >= 4 || e.totalSpentAmount >= 600_000) {
+        return 'VIP';
+      }
+      if (e.completedBookings >= 2) {
+        return 'RETURNING';
+      }
+      return 'NEW';
+    };
+
+    const searchNorm = filters?.search?.trim().toLowerCase() ?? '';
+    const segmentFilter = filters?.segment?.trim().toUpperCase() ?? '';
+
+    const summaries: BusinessCustomerSummary[] = Array.from(
+      customerMap.values(),
+    )
+      .map((e) => {
+        const loyalty = loyaltyMap.get(e.customer.id);
+        return {
+          customerId: e.customer.id,
+          fullName: e.customer.fullName,
+          email: e.customer.email,
+          phone: e.customer.phone,
+          avatarUrl: e.customer.avatarUrl,
+          hairType: e.customer.hairType,
+          styleNote: e.customer.styleNote,
+          allergyNote: e.customer.allergyNote,
+          totalBookings: e.totalBookings,
+          completedBookings: e.completedBookings,
+          cancelledBookings: e.cancelledBookings,
+          noShowBookings: e.noShowBookings,
+          totalSpentAmount: e.totalSpentAmount,
+          lastVisitAt: e.lastVisitAt ? e.lastVisitAt.toISOString() : null,
+          stampsCount: loyalty?.stampsCount ?? 0,
+          lifetimeStamps: loyalty?.lifetimeStamps ?? 0,
+          segment: computeSegment(e),
+        };
+      })
+      .filter((item) => {
+        if (segmentFilter && item.segment !== segmentFilter) {
+          return false;
+        }
+        if (searchNorm) {
+          const hay =
+            `${item.fullName} ${item.email} ${item.phone ?? ''}`.toLowerCase();
+          return hay.includes(searchNorm);
+        }
+        return true;
+      })
+      .sort(
+        (a, b) =>
+          b.totalSpentAmount - a.totalSpentAmount ||
+          b.totalBookings - a.totalBookings,
+      );
+
+    return summaries;
+  }
+
+  async getBusinessCustomerDetail(
+    businessId: string,
+    customerId: string,
+  ): Promise<BusinessCustomerDetail> {
+    const [bookings, loyaltyAccount] = await Promise.all([
+      this.prisma.booking.findMany({
+        where: { businessId, customerId, deletedAt: null },
+        orderBy: { startAt: 'desc' },
+        include: {
+          customer: {
+            select: {
+              id: true,
+              fullName: true,
+              email: true,
+              phone: true,
+              avatarUrl: true,
+              hairType: true,
+              styleNote: true,
+              allergyNote: true,
+            },
+          },
+          branch: { select: { name: true } },
+          staff: { select: { displayName: true } },
+          items: {
+            orderBy: { sortOrder: 'asc' },
+            select: { serviceNameSnapshot: true },
+          },
+        },
+      }),
+      this.prisma.loyaltyAccount.findUnique({
+        where: { userId_businessId: { userId: customerId, businessId } },
+        include: {
+          transactions: {
+            orderBy: { createdAt: 'desc' },
+            take: 15,
+            select: {
+              id: true,
+              stampsDelta: true,
+              pointsDelta: true,
+              reason: true,
+              createdAt: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    if (bookings.length === 0) {
+      throw new NotFoundException({
+        code: 'RESOURCE_NOT_FOUND',
+        message: 'Không tìm thấy lịch sử khách hàng tại cửa hàng này',
+      });
+    }
+
+    const customer = bookings[0].customer;
+    let completedBookings = 0;
+    let cancelledBookings = 0;
+    let noShowBookings = 0;
+    let totalSpentAmount = 0;
+
+    for (const row of bookings) {
+      if (row.status === BookingStatus.COMPLETED) {
+        completedBookings += 1;
+        totalSpentAmount += row.totalPriceAmount;
+      } else if (row.status === BookingStatus.CANCELLED) {
+        cancelledBookings += 1;
+      } else if (row.status === BookingStatus.NO_SHOW) {
+        noShowBookings += 1;
+      }
+    }
+
+    const segment: BusinessCustomerSegment =
+      noShowBookings >= 2 || (cancelledBookings >= 3 && completedBookings === 0)
+        ? 'AT_RISK'
+        : completedBookings >= 4 || totalSpentAmount >= 600_000
+          ? 'VIP'
+          : completedBookings >= 2
+            ? 'RETURNING'
+            : 'NEW';
+
+    return {
+      customerId: customer.id,
+      fullName: customer.fullName,
+      email: customer.email,
+      phone: customer.phone,
+      avatarUrl: customer.avatarUrl,
+      hairType: customer.hairType,
+      styleNote: customer.styleNote,
+      allergyNote: customer.allergyNote,
+      totalBookings: bookings.length,
+      completedBookings,
+      cancelledBookings,
+      noShowBookings,
+      totalSpentAmount,
+      lastVisitAt: bookings[0]?.startAt.toISOString() ?? null,
+      stampsCount: loyaltyAccount?.stampsCount ?? 0,
+      lifetimeStamps: loyaltyAccount?.lifetimeStamps ?? 0,
+      segment,
+      recentBookings: bookings.slice(0, 15).map((b) => ({
+        id: b.id,
+        bookingCode: b.bookingCode,
+        status: b.status as BookingStatus,
+        paymentStatus: b.paymentStatus as PaymentStatus,
+        startAt: b.startAt.toISOString(),
+        totalPriceAmount: b.totalPriceAmount,
+        branchName: b.branch.name,
+        staffName: b.staff.displayName,
+        serviceNames: b.items.map((it) => it.serviceNameSnapshot),
+        customerNote: b.customerNote,
+        internalNote: b.internalNote,
+      })),
+      loyaltyTransactions: (loyaltyAccount?.transactions ?? []).map((tx) => ({
+        id: tx.id,
+        stampsDelta: tx.stampsDelta,
+        pointsDelta: tx.pointsDelta,
+        reason: tx.reason,
+        createdAt: tx.createdAt.toISOString(),
+      })),
+    };
+  }
+
   // ============================================================================
   // Internal Helpers
   // ============================================================================
@@ -1391,6 +1779,10 @@ export class BookingsService {
       discountAmount: booking.discountAmount,
       totalPriceAmount: booking.totalPriceAmount,
       voucherCodeSnapshot: booking.voucherCodeSnapshot,
+      customerPackageId: booking.customerPackageId,
+      packageNameSnapshot: booking.packageNameSnapshot,
+      bookedForName: booking.bookedForName,
+      bookedForPhone: booking.bookedForPhone,
       checkedInAt: booking.checkedInAt
         ? booking.checkedInAt.toISOString()
         : null,
@@ -1425,6 +1817,11 @@ export class BookingsService {
             branchRating: booking.review.branchRating,
             staffRating: booking.review.staffRating,
             comment: booking.review.comment,
+            photoUrls: Array.isArray(booking.review.photoUrls)
+              ? booking.review.photoUrls.filter(
+                  (u): u is string => typeof u === 'string',
+                )
+              : [],
             ownerReply: booking.review.ownerReply,
             ownerRepliedAt: booking.review.ownerRepliedAt
               ? booking.review.ownerRepliedAt.toISOString()

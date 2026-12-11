@@ -22,6 +22,7 @@ import { APP_FONT_FAMILY, Text, TextInput } from './Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   Easing,
+  interpolateColor,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -36,7 +37,9 @@ import {
   CloseCircle,
   Danger,
   MagicStar,
-} from 'iconsax-react-nativejs';
+  Refresh2,
+  WifiSquare,
+} from './Icons';
 import { colors as staticColors, HAIRLINE, radii, shadows, spacing } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';
 import { resolveMediaUrl } from '../utils/assets';
@@ -190,6 +193,78 @@ export function IconButton({
     >
       {children}
     </AnimatedPressable>
+  );
+}
+
+// ============================================================================
+// Custom Animated ToggleSwitch (Replaces flat native Android Switch)
+// ============================================================================
+
+export function ToggleSwitch({
+  value,
+  onValueChange,
+  disabled = false,
+  accessibilityLabel,
+}: {
+  value: boolean;
+  onValueChange: (next: boolean) => void;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+}): React.JSX.Element {
+  const { colors, isDark } = useTheme();
+  const reducedMotion = useReducedMotion();
+  const progress = useSharedValue(value ? 1 : 0);
+  const offTrack = isDark ? '#35312C' : '#DDD7CE';
+  const onTrack = colors.brand;
+
+  useEffect(() => {
+    progress.value = reducedMotion
+      ? withTiming(value ? 1 : 0, { duration: 120 })
+      : withSpring(value ? 1 : 0, {
+          damping: 20,
+          stiffness: 340,
+          mass: 0.7,
+        });
+  }, [progress, reducedMotion, value]);
+
+  const trackAnimStyle = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(progress.value, [0, 1], [offTrack, onTrack]),
+  }));
+
+  const thumbAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: progress.value * 20 }],
+  }));
+
+  return (
+    <Pressable
+      onPress={() => {
+        if (!disabled) {
+          onValueChange(!value);
+        }
+      }}
+      disabled={disabled}
+      hitSlop={8}
+      accessibilityRole="switch"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ checked: value, disabled }}
+      style={[styles.toggleTouch, disabled && styles.toggleDisabled]}
+    >
+      <Animated.View
+        style={[
+          styles.toggleTrack,
+          {
+            borderColor: value
+              ? 'transparent'
+              : isDark
+                ? 'rgba(255,255,255,0.10)'
+                : 'rgba(22,21,20,0.08)',
+          },
+          trackAnimStyle,
+        ]}
+      >
+        <Animated.View style={[styles.toggleThumb, thumbAnimStyle]} />
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -1319,33 +1394,81 @@ export function ErrorBanner({
   message: string;
   onRetry?: () => void;
 }): React.JSX.Element {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+
+  if (onRetry) {
+    const cleanedMessage = message
+      .replace(/^Không thể kết nối máy chủ:\s*/i, '')
+      .trim();
+    const isNetworkIssue =
+      /kết nối|mạng|thời gian chờ|network|timeout|failed to fetch|server/i.test(
+        message,
+      );
+
+    return (
+      <View
+        style={[
+          styles.errorStateCard,
+          {
+            backgroundColor: colors.surface,
+            borderColor: isDark ? colors.borderSubtle : colors.border,
+          },
+        ]}
+        accessibilityRole="alert"
+      >
+        <View
+          style={[
+            styles.errorStateHalo,
+            { backgroundColor: colors.dangerSurface },
+          ]}
+        >
+          {isNetworkIssue ? (
+            <WifiSquare size={28} color={colors.danger} variant="Bulk" />
+          ) : (
+            <Danger size={28} color={colors.danger} variant="Bulk" />
+          )}
+        </View>
+        <Text style={[styles.errorStateTitle, { color: colors.textPrimary }]}>
+          {isNetworkIssue ? 'Không thể kết nối máy chủ' : 'Không thể tải dữ liệu'}
+        </Text>
+        <Text style={[styles.errorStateDesc, { color: colors.textSecondary }]}>
+          {cleanedMessage || 'Vui lòng kiểm tra kết nối mạng và thử lại.'}
+        </Text>
+        <AnimatedPressable
+          onPress={onRetry}
+          scaleTo={0.97}
+          style={[styles.errorStateRetryBtn, { backgroundColor: colors.brand }]}
+          accessibilityRole="button"
+          accessibilityLabel="Thử lại"
+        >
+          <Refresh2 size={16} color={colors.white} variant="Linear" />
+          <Text style={[styles.errorStateRetryText, { color: colors.white }]}>
+            Thử lại
+          </Text>
+        </AnimatedPressable>
+      </View>
+    );
+  }
+
   return (
     <View
-      style={[styles.errorBanner, { backgroundColor: colors.dangerSurface }]}
+      style={[
+        styles.errorBanner,
+        {
+          backgroundColor: colors.dangerSurface,
+          borderColor: isDark
+            ? 'rgba(248, 113, 113, 0.24)'
+            : 'rgba(220, 38, 38, 0.14)',
+        },
+      ]}
       accessibilityRole="alert"
     >
       <View style={styles.errorRow}>
-        <Danger size={20} color={colors.danger} variant="Bold" />
+        <Danger size={18} color={colors.danger} variant="Bold" />
         <Text style={[styles.errorBannerText, { color: colors.danger }]}>
           {message}
         </Text>
       </View>
-      {onRetry ? (
-        <AnimatedPressable
-          onPress={onRetry}
-          style={[
-            styles.errorRetryBtn,
-            { backgroundColor: colors.surface, borderColor: colors.danger },
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel="Thử lại"
-        >
-          <Text style={[styles.errorRetryText, { color: colors.danger }]}>
-            Thử lại
-          </Text>
-        </AnimatedPressable>
-      ) : null}
     </View>
   );
 }
@@ -1727,14 +1850,15 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   errorBanner: {
-    borderRadius: radii.lg,
-    padding: spacing.md,
-    gap: spacing.sm,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   errorRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   errorBannerText: {
     flex: 1,
@@ -1742,15 +1866,74 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     lineHeight: 19,
   },
-  errorRetryBtn: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: radii.full,
-    borderWidth: HAIRLINE,
+  errorStateCard: {
+    borderRadius: 24,
+    borderWidth: 1,
+    paddingHorizontal: 24,
+    paddingVertical: 28,
+    alignItems: 'center',
+    gap: 10,
+    ...shadows.card,
   },
-  errorRetryText: {
-    fontSize: 12.5,
+  errorStateHalo: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  errorStateTitle: {
+    fontSize: 17.5,
     fontWeight: '700',
+    letterSpacing: -0.25,
+    textAlign: 'center',
+  },
+  errorStateDesc: {
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    maxWidth: 280,
+  },
+  errorStateRetryBtn: {
+    marginTop: 8,
+    minWidth: 164,
+    minHeight: 46,
+    paddingHorizontal: 22,
+    borderRadius: radii.full,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  errorStateRetryText: {
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
+  toggleTouch: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  toggleDisabled: {
+    opacity: 0.45,
+  },
+  toggleTrack: {
+    width: 50,
+    height: 30,
+    borderRadius: 15,
+    padding: 3,
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  toggleThumb: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000000',
+    shadowOpacity: 0.22,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
 });

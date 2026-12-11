@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { Text, TextInput } from '../../shared/components/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft2 } from 'iconsax-react-nativejs';
+import { ArrowLeft2 } from '../../shared/components/Icons';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { FadeInView } from '../../shared/components/AnimatedPrimitives';
 import { BooklyWordmark } from '../../shared/components/BooklyLogo';

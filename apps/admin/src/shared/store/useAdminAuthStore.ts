@@ -10,6 +10,7 @@ interface AdminAuthState {
   refreshToken: string | null;
   selectedBusinessId: string | null;
   setSession: (data: AuthResponseData) => void;
+  setUser: (user: UserProfile) => void;
   setSelectedBusinessId: (businessId: string | null) => void;
   clearSession: () => void;
   markBootstrapped: () => void;
@@ -34,6 +35,8 @@ export const useAdminAuthStore = create<AdminAuthState>((set) => ({
       selectedBusinessId: prev.selectedBusinessId ?? defaultBizId,
     }));
   },
+
+  setUser: (user) => set({ user }),
 
   setSelectedBusinessId: (businessId) => set({ selectedBusinessId: businessId }),
 

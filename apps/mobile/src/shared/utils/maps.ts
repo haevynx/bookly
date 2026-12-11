@@ -1,4 +1,5 @@
-import { ActionSheetIOS, Alert, Linking, Platform } from 'react-native';
+import { ActionSheetIOS, Linking, Platform } from 'react-native';
+import { Alert } from '../components/AlertDialog';
 
 export interface MapDestination {
   label: string;

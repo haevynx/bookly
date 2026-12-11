@@ -8,6 +8,7 @@ import { generateIdempotencyKey } from '../utils/format';
 
 export interface DraftBranchInfo {
   id: string;
+  businessId?: string;
   businessName: string;
   name: string;
   addressLine: string;
@@ -24,7 +25,10 @@ interface BookingDraftState {
   selectedDate: string | null;
   selectedSlot: AvailabilitySlot | null;
   idempotencyKey: string;
-  startBookingForBranch: (branch: DraftBranchInfo) => void;
+  startBookingForBranch: (
+    branch: DraftBranchInfo,
+    initialDate?: string | null,
+  ) => void;
   hydrateDraftForRebook: (params: {
     branch: DraftBranchInfo;
     services: PublicBranchServiceItem[];
@@ -47,12 +51,12 @@ export const useBookingDraftStore = create<BookingDraftState>((set) => ({
   selectedSlot: null,
   idempotencyKey: generateIdempotencyKey(),
 
-  startBookingForBranch: (branch) =>
+  startBookingForBranch: (branch, initialDate = null) =>
     set({
       branch,
       selectedServices: [],
       selectedStaff: null,
-      selectedDate: null,
+      selectedDate: initialDate,
       selectedSlot: null,
       idempotencyKey: generateIdempotencyKey(),
     }),

@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
+  Image,
   Linking,
   Pressable,
   RefreshControl,
@@ -8,26 +10,31 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { Alert } from '../../shared/components/AlertDialog';
 import { Text } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft2,
   ArrowRight,
   Call,
+  Camera,
   Card as CardIcon,
   Clock,
   Flash,
+  Gift,
   Location,
   MessageText,
   Routing2,
   Send2,
   ShieldTick,
   Star1,
-} from 'iconsax-react-nativejs';
+} from '../../shared/components/Icons';
 import type { RootStackParamList } from '../../navigation/types';
 import { businessesApi } from '../../shared/api/businessesApi';
+import { chatApi } from '../../shared/api/chatApi';
+import { packagesApi } from '../../shared/api/packagesApi';
 import { reviewsApi } from '../../shared/api/reviewsApi';
 import {
   AnimatedPressable,
@@ -53,6 +60,7 @@ import {
 } from '../../shared/components/ui';
 import { useFavorites } from '../../shared/hooks/useFavorites';
 import { useI18n } from '../../shared/i18n';
+import { useAuthStore } from '../../shared/store/useAuthStore';
 import { useBookingDraftStore } from '../../shared/store/useBookingDraftStore';
 import {
   type AppColorPalette,
@@ -66,7 +74,7 @@ import {
   minutesToHHMM,
 } from '../../shared/utils/format';
 import { promptOpenMaps } from '../../shared/utils/maps';
-import { resolveEditorialCover } from '../../shared/utils/media';
+import { resolveEditorialCover, resolveMediaUrl } from '../../shared/utils/media';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'BranchDetail'>;
 
@@ -77,11 +85,20 @@ export function BranchDetailScreen({
   const { branchId, branchName } = route.params;
   const { colors } = useTheme();
   const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const authStatus = useAuthStore((s) => s.status);
   const styles = useMemo(() => createStyles(colors), [colors]);
   const [reviewStaffId, setReviewStaffId] = useState<string | undefined>(
     undefined,
   );
+  const [reviewsWithPhotosOnly, setReviewsWithPhotosOnly] = useState(false);
   const [showGallery, setShowGallery] = useState(false);
+  const [reviewLightboxPhotos, setReviewLightboxPhotos] = useState<
+    LightboxPhoto[]
+  >([]);
+  const [reviewLightboxIndex, setReviewLightboxIndex] = useState(0);
+  const [showReviewLightbox, setShowReviewLightbox] = useState(false);
+  const [openingChat, setOpeningChat] = useState(false);
   const startBookingForBranch = useBookingDraftStore(
     (s) => s.startBookingForBranch,
   );
@@ -91,15 +108,71 @@ export function BranchDetailScreen({
     queryFn: () => businessesApi.getBranchDetail(branchId),
   });
 
+  const packagesQuery = useQuery({
+    queryKey: ['branchPackages', branchId],
+    queryFn: () => packagesApi.listBranchPackages(branchId),
+  });
+
+  const claimPackageMutation = useMutation({
+    mutationFn: (packageId: string) => packagesApi.claimPackage(packageId),
+    onSuccess: (created) => {
+      void queryClient.invalidateQueries({ queryKey: ['myPackages'] });
+      Alert.alert(
+        'Đã thêm gói vào Ví của bạn!',
+        `${created.packageName} (${created.totalSessions} buổi) đã sẵn sàng áp dụng ở bước Xác nhận đặt lịch.\nThanh toán trực tiếp tại cửa hàng trong lần đến đầu tiên.`,
+        [
+          {
+            text: 'Xem Ví gói buổi',
+            onPress: () => navigation.navigate('PackagesWallet'),
+          },
+          { text: 'Đóng', style: 'cancel' },
+        ],
+      );
+    },
+    onError: (err) => {
+      Alert.alert('Chưa thể đăng ký gói', err.message);
+    },
+  });
+
   const reviewsQuery = useQuery({
-    queryKey: ['branchReviews', branchId, reviewStaffId ?? 'ALL'],
+    queryKey: [
+      'branchReviews',
+      branchId,
+      reviewStaffId ?? 'ALL',
+      reviewsWithPhotosOnly ? 'PHOTOS' : 'ALL',
+    ],
     queryFn: () =>
       reviewsApi.listBranchReviews(branchId, {
         page: 1,
-        limit: 8,
+        limit: 10,
         staffId: reviewStaffId,
+        withPhotos: reviewsWithPhotosOnly || undefined,
       }),
   });
+
+  const handleOpenChat = async () => {
+    if (authStatus !== 'authenticated') {
+      navigation.navigate('Login');
+      return;
+    }
+    if (openingChat) return;
+    setOpeningChat(true);
+    try {
+      const conv = await chatApi.openConversation({ branchId });
+      navigation.navigate('ChatThread', {
+        conversationId: conv.id,
+        branchName: conv.branchName,
+        businessName: conv.businessName,
+      });
+    } catch (err) {
+      Alert.alert(
+        'Chưa thể mở hội thoại',
+        err instanceof Error ? err.message : 'Vui lòng thử lại.',
+      );
+    } finally {
+      setOpeningChat(false);
+    }
+  };
 
   const { isFavorite, toggleFavorite } = useFavorites();
 
@@ -107,6 +180,7 @@ export function BranchDetailScreen({
     if (!query.data) return;
     startBookingForBranch({
       id: query.data.id,
+      businessId: query.data.business.id,
       businessName: query.data.business.name,
       name: query.data.name,
       addressLine: query.data.addressLine,
@@ -290,10 +364,38 @@ export function BranchDetailScreen({
                       accessibilityRole="button"
                       accessibilityLabel="Mở chỉ đường trên Apple Maps hoặc Google Maps"
                     >
-                      <Routing2 size={16} color={colors.brand} variant="Bold" />
-                      <Text style={styles.mapActionText}>
+                      <Routing2 size={15} color={colors.brand} variant="Bold" />
+                      <Text style={styles.mapActionText} numberOfLines={1}>
                         {t.bookingFlow.directions}
                       </Text>
+                    </AnimatedPressable>
+
+                    <AnimatedPressable
+                      style={styles.callActionBtn}
+                      onPress={() => {
+                        void handleOpenChat();
+                      }}
+                      disabled={openingChat}
+                      accessibilityRole="button"
+                      accessibilityLabel="Nhắn tin cho chi nhánh"
+                    >
+                      {openingChat ? (
+                        <ActivityIndicator
+                          size="small"
+                          color={colors.textPrimary}
+                        />
+                      ) : (
+                        <>
+                          <MessageText
+                            size={15}
+                            color={colors.brand}
+                            variant="Bold"
+                          />
+                          <Text style={styles.callActionText} numberOfLines={1}>
+                            Nhắn tin
+                          </Text>
+                        </>
+                      )}
                     </AnimatedPressable>
 
                     {query.data.phone ? (
@@ -308,10 +410,10 @@ export function BranchDetailScreen({
                         <Call
                           size={15}
                           color={colors.textPrimary}
-                          variant="Linear"
+                          variant="Bold"
                         />
-                        <Text style={styles.callActionText}>
-                          {t.bookingFlow.callBranch}
+                        <Text style={styles.callActionText} numberOfLines={1}>
+                          Gọi điện
                         </Text>
                       </AnimatedPressable>
                     ) : null}
@@ -478,7 +580,41 @@ export function BranchDetailScreen({
                       {t.common.all}
                     </Text>
                   </AnimatedPressable>
-                  {query.data.staff.map((stf) => {
+                    <AnimatedPressable
+                      style={[
+                        styles.reviewFilterPill,
+                        reviewsWithPhotosOnly && styles.reviewFilterPillActive,
+                      ]}
+                      onPress={() =>
+                        setReviewsWithPhotosOnly((prev) => !prev)
+                      }
+                    >
+                      <View style={styles.filterIconPillRow}>
+                        <Camera
+                          size={12}
+                          color={
+                            reviewsWithPhotosOnly
+                              ? colors.white
+                              : colors.textSecondary
+                          }
+                          variant={reviewsWithPhotosOnly ? 'Bold' : 'Linear'}
+                        />
+                        <Text
+                          style={[
+                            styles.reviewFilterText,
+                            reviewsWithPhotosOnly &&
+                              styles.reviewFilterTextActive,
+                          ]}
+                        >
+                          Có ảnh
+                          {(reviewsQuery.data?.summary.photosCount ?? 0) > 0
+                            ? ` (${reviewsQuery.data?.summary.photosCount})`
+                            : ''}
+                        </Text>
+                      </View>
+                    </AnimatedPressable>
+
+                    {query.data.staff.map((stf) => {
                     const active = reviewStaffId === stf.id;
                     return (
                       <AnimatedPressable
@@ -575,6 +711,37 @@ export function BranchDetailScreen({
                             {rev.comment}
                           </Text>
                         ) : null}
+                        {rev.photoUrls && rev.photoUrls.length > 0 ? (
+                          <View style={styles.reviewPhotoGrid}>
+                            {rev.photoUrls.map((rawUrl, pIdx) => {
+                              const resolved = resolveMediaUrl(rawUrl);
+                              if (!resolved) return null;
+                              return (
+                                <AnimatedPressable
+                                  key={`${rev.id}-photo-${pIdx}`}
+                                  onPress={() => {
+                                    const photos = (rev.photoUrls ?? [])
+                                      .map((u) => resolveMediaUrl(u))
+                                      .filter((u): u is string => Boolean(u))
+                                      .map((u, idx2) => ({
+                                        id: `${rev.id}-${idx2}`,
+                                        url: u,
+                                        caption: `${rev.customerName} · ${rev.branchRating}★`,
+                                      }));
+                                    setReviewLightboxPhotos(photos);
+                                    setReviewLightboxIndex(pIdx);
+                                    setShowReviewLightbox(true);
+                                  }}
+                                >
+                                  <Image
+                                    source={{ uri: resolved }}
+                                    style={styles.reviewPhotoThumb}
+                                  />
+                                </AnimatedPressable>
+                              );
+                            })}
+                          </View>
+                        ) : null}
                         {rev.ownerReply ? (
                           <View style={styles.replyBox}>
                             <View style={styles.replyHeader}>
@@ -603,6 +770,88 @@ export function BranchDetailScreen({
                   </Card>
                 )}
               </FadeInView>
+
+              {/* Multi-session Service Packages */}
+              {(packagesQuery.data ?? []).length > 0 ? (
+                <>
+                  <SectionLabel
+                    title="Gói liệu trình & Thẻ buổi"
+                    trailing="Tiết kiệm hơn"
+                  />
+                  <FadeInView delay={95}>
+                    <View style={styles.packageList}>
+                      {(packagesQuery.data ?? []).map((pkg) => (
+                        <Card key={pkg.id} style={styles.packageCard}>
+                          <View style={styles.packageTop}>
+                            <View style={styles.packageBadge}>
+                              <Gift
+                                size={13}
+                                color={colors.brand}
+                                variant="Bold"
+                              />
+                              <Text style={styles.packageBadgeText}>
+                                {pkg.totalSessions} buổi · {pkg.validityDays}{' '}
+                                ngày
+                              </Text>
+                            </View>
+                            {pkg.savingsAmount > 0 ? (
+                              <Text style={styles.packageSaveText}>
+                                Tiết kiệm {formatVnd(pkg.savingsAmount)}
+                              </Text>
+                            ) : null}
+                          </View>
+                          <Text style={styles.packageName}>{pkg.name}</Text>
+                          {pkg.description ? (
+                            <Text style={styles.packageDesc}>
+                              {pkg.description}
+                            </Text>
+                          ) : null}
+                          <View style={styles.packageFooter}>
+                            <View>
+                              <Text style={styles.packagePrice}>
+                                {formatVnd(pkg.priceAmount)}
+                              </Text>
+                              {pkg.originalPriceAmount > pkg.priceAmount ? (
+                                <Text style={styles.packageOrigPrice}>
+                                  {formatVnd(pkg.originalPriceAmount)}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <AnimatedPressable
+                              style={styles.packageClaimBtn}
+                              disabled={claimPackageMutation.isPending}
+                              onPress={() => {
+                                if (authStatus !== 'authenticated') {
+                                  navigation.navigate('Login');
+                                  return;
+                                }
+                                Alert.alert(
+                                  'Đăng ký gói liệu trình',
+                                  `${pkg.name} (${pkg.totalSessions} buổi — ${formatVnd(pkg.priceAmount)}).\nThanh toán tại cửa hàng trong lần đến đầu tiên.`,
+                                  [
+                                    {
+                                      text: 'Xác nhận đăng ký',
+                                      onPress: () =>
+                                        claimPackageMutation.mutate(pkg.id),
+                                    },
+                                    { text: 'Hủy', style: 'cancel' },
+                                  ],
+                                );
+                              }}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Đăng ký gói ${pkg.name}`}
+                            >
+                              <Text style={styles.packageClaimText}>
+                                Đăng ký gói
+                              </Text>
+                            </AnimatedPressable>
+                          </View>
+                        </Card>
+                      ))}
+                    </View>
+                  </FadeInView>
+                </>
+              ) : null}
 
               {/* Operating Hours */}
               {query.data.operatingHours.length > 0 ? (
@@ -684,6 +933,14 @@ export function BranchDetailScreen({
                   ])
             }
             onClose={() => setShowGallery(false)}
+          />
+
+          <PhotoLightboxModal
+            visible={showReviewLightbox}
+            title="Ảnh đánh giá từ khách hàng"
+            photos={reviewLightboxPhotos}
+            initialIndex={reviewLightboxIndex}
+            onClose={() => setShowReviewLightbox(false)}
           />
         </>
       )}
@@ -794,37 +1051,39 @@ const createStyles = (colors: AppColorPalette) =>
   },
   locationActions: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
   },
   mapActionBtn: {
     flex: 1,
+    minHeight: 42,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: radii.full,
+    paddingHorizontal: 10,
+    borderRadius: 14,
     backgroundColor: colors.brandSurface,
   },
   mapActionText: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '700',
     color: colors.brand,
   },
   callActionBtn: {
     flex: 1,
+    minHeight: 42,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: radii.full,
+    paddingHorizontal: 10,
+    borderRadius: 14,
     backgroundColor: colors.surfaceMuted,
   },
   callActionText: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '600',
     color: colors.textPrimary,
   },
@@ -1073,4 +1332,94 @@ const createStyles = (colors: AppColorPalette) =>
     fontVariant: ['tabular-nums'],
   },
   footerCta: { flex: 1 },
+  filterIconPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  reviewPhotoGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 6,
+  },
+  reviewPhotoThumb: {
+    width: 68,
+    height: 68,
+    borderRadius: 10,
+    backgroundColor: colors.surfaceMuted,
+  },
+  packageList: {
+    gap: 10,
+  },
+  packageCard: {
+    gap: 8,
+  },
+  packageTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  packageBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radii.full,
+    backgroundColor: colors.brandSurface,
+  },
+  packageBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: colors.brand,
+  },
+  packageSaveText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: colors.success,
+  },
+  packageName: {
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  packageDesc: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.textSecondary,
+  },
+  packageFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 2,
+    paddingTop: 10,
+    borderTopWidth: HAIRLINE,
+    borderTopColor: colors.separator,
+  },
+  packagePrice: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: colors.brand,
+    fontVariant: ['tabular-nums'],
+  },
+  packageOrigPrice: {
+    fontSize: 12,
+    color: colors.textMuted,
+    textDecorationLine: 'line-through',
+    fontVariant: ['tabular-nums'],
+  },
+  packageClaimBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: radii.full,
+    backgroundColor: colors.brand,
+  },
+  packageClaimText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.white,
+  },
 });

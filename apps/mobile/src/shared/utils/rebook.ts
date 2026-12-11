@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { Alert } from '../components/AlertDialog';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { BookingStatus } from '@bookly/shared-types';
 import type { RootStackParamList } from '../../navigation/types';

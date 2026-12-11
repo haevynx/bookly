@@ -10,6 +10,9 @@ export const usersApi = {
     fullName?: string;
     phone?: string | null;
     avatarUrl?: string | null;
+    hairType?: string | null;
+    styleNote?: string | null;
+    allergyNote?: string | null;
   }) {
     return apiRequest<UserProfile>('/users/me', {
       method: 'PATCH',

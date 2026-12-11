@@ -1,10 +1,10 @@
 import {
-  Alert,
   Linking,
   type Permission,
   PermissionsAndroid,
   Platform,
 } from 'react-native';
+import { Alert } from '../components/AlertDialog';
 
 function promptOpenAppSettings(title: string, message: string): void {
   Alert.alert(title, message, [

@@ -16,7 +16,7 @@ import {
   MagicStar,
   People,
   Star1,
-} from 'iconsax-react-nativejs';
+} from '../../shared/components/Icons';
 import type { RootStackParamList } from '../../navigation/types';
 import { businessesApi } from '../../shared/api/businessesApi';
 import type { PublicStaffItem } from '../../shared/api/types';

@@ -5,7 +5,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeSlash } from 'iconsax-react-nativejs';
+import { Eye, EyeSlash } from '../../shared/components/Icons';
 import { z } from 'zod';
 import type { RootStackParamList } from '../../navigation/types';
 import { authApi } from '../../shared/api/authApi';

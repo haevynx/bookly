@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
-import { Heart } from 'iconsax-react-nativejs';
+import { Heart } from './Icons';
 import { AnimatedPressable } from './AnimatedPrimitives';
 import { useTheme } from '../theme/ThemeProvider';
 

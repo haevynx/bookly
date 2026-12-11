@@ -1,0 +1,14 @@
+.git
+.github
+node_modules
+.pnpm-store
+**/node_modules
+**/dist
+**/build
+apps/mobile
+apps/api/uploads
+.env
+apps/api/.env
+apps/admin/.env
+*.log
+.DS_Store

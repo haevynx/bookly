@@ -15,6 +15,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { BusinessMemberRole } from '@bookly/shared-types';
 import { RequireBusinessRoles } from '../auth/decorators/business-roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -23,12 +24,27 @@ import type { AuthenticatedUser } from '../auth/types/authenticated-user.type';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { ListReviewsQueryDto } from './dto/list-reviews-query.dto';
 import { ReplyReviewDto } from './dto/reply-review.dto';
+import { UploadReviewPhotoDto } from './dto/upload-review-photo.dto';
 import { ReviewsService } from './reviews.service';
 
 @ApiTags('Reviews & Ratings')
 @Controller()
 export class ReviewsController {
   constructor(private readonly reviewsService: ReviewsService) {}
+
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post('reviews/upload-photo')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Upload a base64 JPEG/PNG/WebP photo for attaching to a review',
+  })
+  @ApiCreatedResponse({ description: 'Review photo uploaded' })
+  async uploadReviewPhoto(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UploadReviewPhotoDto,
+  ) {
+    return this.reviewsService.uploadReviewPhoto(user.id, dto.dataUrl);
+  }
 
   @Post('bookings/:bookingId/review')
   @ApiBearerAuth()

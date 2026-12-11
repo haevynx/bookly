@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { Alert } from '../components/AlertDialog';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FavoriteBranchItem } from '@bookly/shared-types';
 import { favoritesApi } from '../api/favoritesApi';

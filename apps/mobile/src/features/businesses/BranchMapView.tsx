@@ -6,7 +6,7 @@ import {
   Location,
   Routing2,
   Star1,
-} from 'iconsax-react-nativejs';
+} from '../../shared/components/Icons';
 import type { PublicBusinessItem } from '../../shared/api/types';
 import { AnimatedPressable } from '../../shared/components/AnimatedPrimitives';
 import { Text } from '../../shared/components/Text';

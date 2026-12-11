@@ -13,12 +13,20 @@ export interface BiometryMeta {
   label: string;
 }
 
+export interface PersistedGpsLocation {
+  lat: number;
+  lng: number;
+  label: string;
+  fullAddress?: string;
+}
+
 export interface PersistedAppPrefs {
   hasSeenOnboarding?: boolean;
   bookingRemindersEnabled?: boolean;
   promoUpdatesEnabled?: boolean;
   selectedCity?: string | null;
   selectedDistrict?: string | null;
+  gpsLocation?: PersistedGpsLocation | null;
   biometricLoginEnabled?: boolean;
   themePreference?: 'system' | 'light' | 'dark';
   language?: 'vi' | 'en';

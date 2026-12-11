@@ -16,7 +16,10 @@ function readInitialTheme(): ThemeMode {
 
 function applyThemeClass(mode: ThemeMode) {
   if (typeof document === 'undefined') return;
-  document.documentElement.classList.toggle('dark', mode === 'dark');
+  const root = document.documentElement;
+  root.classList.toggle('dark', mode === 'dark');
+  root.classList.toggle('light', mode === 'light');
+  root.setAttribute('data-theme', mode);
 }
 
 interface ThemeState {

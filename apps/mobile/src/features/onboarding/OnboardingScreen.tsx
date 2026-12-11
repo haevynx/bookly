@@ -30,7 +30,7 @@ import {
   Location,
   Notification,
   TickCircle,
-} from 'iconsax-react-nativejs';
+} from '../../shared/components/Icons';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import type { RootStackParamList } from '../../navigation/types';
 import { AnimatedPressable } from '../../shared/components/AnimatedPrimitives';

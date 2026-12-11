@@ -1,19 +1,19 @@
 import React, { useEffect, useRef } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
+import { Alert } from '../../shared/components/AlertDialog';
 import {
   launchCamera,
   launchImageLibrary,
   type ImagePickerResponse,
 } from 'react-native-image-picker';
-import { Camera } from 'iconsax-react-nativejs';
+import { Camera } from '../../shared/components/Icons';
 import { Text } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -46,6 +46,13 @@ import {
   requestPhotoLibraryPermission,
 } from '../../shared/utils/permissions';
 
+const HAIR_TYPE_PRESETS = [
+  'Tóc thẳng & mảnh',
+  'Tóc dày & cứng',
+  'Tóc xoăn nhẹ',
+  'Tóc uốn / nhuộm',
+];
+
 const profileSchema = z.object({
   fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự'),
   phone: z
@@ -56,6 +63,9 @@ const profileSchema = z.object({
       (v) => !v || /^\+?[0-9]{9,15}$/.test(v),
       'Số điện thoại gồm 9–15 chữ số',
     ),
+  hairType: z.string().trim().max(60).optional(),
+  styleNote: z.string().trim().max(500).optional(),
+  allergyNote: z.string().trim().max(255).optional(),
 });
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
@@ -79,20 +89,30 @@ export function EditProfileScreen({ navigation }: Props): React.JSX.Element {
     control,
     handleSubmit,
     reset,
+    watch,
+    setValue,
     formState: { errors },
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
     defaultValues: {
       fullName: activeUser?.fullName ?? '',
       phone: activeUser?.phone ?? '',
+      hairType: activeUser?.hairType ?? '',
+      styleNote: activeUser?.styleNote ?? '',
+      allergyNote: activeUser?.allergyNote ?? '',
     },
   });
+
+  const currentHairType = watch('hairType');
 
   useEffect(() => {
     if (activeUser) {
       reset({
         fullName: activeUser.fullName,
         phone: activeUser.phone ?? '',
+        hairType: activeUser.hairType ?? '',
+        styleNote: activeUser.styleNote ?? '',
+        allergyNote: activeUser.allergyNote ?? '',
       });
     }
   }, [activeUser, reset]);
@@ -102,6 +122,9 @@ export function EditProfileScreen({ navigation }: Props): React.JSX.Element {
       usersApi.updateMe({
         fullName: values.fullName,
         phone: values.phone ? values.phone : null,
+        hairType: values.hairType ? values.hairType : null,
+        styleNote: values.styleNote ? values.styleNote : null,
+        allergyNote: values.allergyNote ? values.allergyNote : null,
       }),
     onSuccess: (updated) => {
       setUser(updated);
@@ -398,6 +421,113 @@ export function EditProfileScreen({ navigation }: Props): React.JSX.Element {
                 </Text>
               </View>
             </View>
+
+            <View
+              style={[
+                styles.styleSection,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.borderSubtle,
+                },
+              ]}
+            >
+              <Text
+                style={[styles.styleSectionTitle, { color: colors.textPrimary }]}
+              >
+                Hồ sơ gu cá nhân & Lưu ý chăm sóc
+              </Text>
+              <Text
+                style={[styles.styleSectionDesc, { color: colors.textSecondary }]}
+              >
+                Lưu sẵn chất tóc, kiểu yêu thích & lưu ý dị ứng để tự động điền
+                nhanh mỗi khi đặt lịch.
+              </Text>
+
+              <View style={styles.hairChipsRow}>
+                {HAIR_TYPE_PRESETS.map((preset) => {
+                  const selected = currentHairType === preset;
+                  return (
+                    <AnimatedPressable
+                      key={preset}
+                      style={[
+                        styles.hairChip,
+                        {
+                          backgroundColor: selected
+                            ? colors.brand
+                            : colors.surfaceMuted,
+                          borderColor: selected ? colors.brand : colors.border,
+                        },
+                      ]}
+                      onPress={() =>
+                        setValue('hairType', selected ? '' : preset)
+                      }
+                      accessibilityRole="button"
+                      accessibilityState={{ selected }}
+                    >
+                      <Text
+                        style={[
+                          styles.hairChipText,
+                          {
+                            color: selected
+                              ? colors.white
+                              : colors.textPrimary,
+                          },
+                        ]}
+                      >
+                        {preset}
+                      </Text>
+                    </AnimatedPressable>
+                  );
+                })}
+              </View>
+
+              <Controller
+                control={control}
+                name="hairType"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <FormField
+                    label="Chất tóc / Tình trạng tóc"
+                    value={value ?? ''}
+                    onBlur={onBlur}
+                    onChangeText={onChange}
+                    placeholder="VD: Tóc dày, hơi xoăn nhẹ"
+                    error={errors.hairType?.message}
+                  />
+                )}
+              />
+
+              <Controller
+                control={control}
+                name="styleNote"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <FormField
+                    label="Gu kiểu tóc / Ghi chú cho thợ"
+                    value={value ?? ''}
+                    onBlur={onBlur}
+                    onChangeText={onChange}
+                    placeholder="VD: Mid Skin Fade 0.5mm, giữ mái dài 6cm..."
+                    multiline
+                    numberOfLines={3}
+                    error={errors.styleNote?.message}
+                  />
+                )}
+              />
+
+              <Controller
+                control={control}
+                name="allergyNote"
+                render={({ field: { onChange, onBlur, value } }) => (
+                  <FormField
+                    label="Lưu ý dị ứng / Da đầu nhạy cảm"
+                    value={value ?? ''}
+                    onBlur={onBlur}
+                    onChangeText={onChange}
+                    placeholder="VD: Hạn chế thuốc tẩy mạnh hoặc bạc hà"
+                    error={errors.allergyNote?.message}
+                  />
+                )}
+              />
+            </View>
           </FadeInView>
         </ScrollView>
 
@@ -500,5 +630,35 @@ const styles = StyleSheet.create({
   readonlyValue: {
     fontSize: 15,
     fontWeight: '500',
+  },
+  styleSection: {
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    gap: 14,
+  },
+  styleSectionTitle: {
+    fontSize: 15.5,
+    fontWeight: '700',
+  },
+  styleSectionDesc: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    marginTop: -6,
+  },
+  hairChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  hairChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  hairChipText: {
+    fontSize: 12.5,
+    fontWeight: '600',
   },
 });

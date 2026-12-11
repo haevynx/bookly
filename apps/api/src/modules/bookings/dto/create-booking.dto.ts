@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -7,6 +8,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   MaxLength,
   ValidateIf,
 } from 'class-validator';
@@ -55,4 +57,38 @@ export class CreateBookingDto {
   @IsString()
   @MaxLength(40)
   voucherCode?: string;
+
+  @ApiPropertyOptional({
+    description: 'Optional customer service package UUID to redeem 1 session',
+  })
+  @IsOptional()
+  @ValidateIf((_obj, value) => value !== null && value !== undefined)
+  @IsUUID('4')
+  customerPackageId?: string | null;
+
+  @ApiPropertyOptional({
+    example: 'Nguyễn Minh Quân',
+    description: 'Optional guest name when booking for someone else',
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() || undefined : value,
+  )
+  @IsString()
+  @MaxLength(120)
+  bookedForName?: string;
+
+  @ApiPropertyOptional({
+    example: '0909123456',
+    description: 'Optional guest phone when booking for someone else',
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim() || undefined : value,
+  )
+  @IsString()
+  @Matches(/^\+?[0-9]{9,15}$/, {
+    message: 'Guest phone number must be 9 to 15 digits',
+  })
+  bookedForPhone?: string;
 }

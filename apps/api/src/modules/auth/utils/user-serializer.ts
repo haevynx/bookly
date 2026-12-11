@@ -11,6 +11,9 @@ interface PrismaUserForSerialization {
   fullName: string;
   phone: string | null;
   avatarUrl: string | null;
+  hairType?: string | null;
+  styleNote?: string | null;
+  allergyNote?: string | null;
   platformRole: string;
   isActive: boolean;
   emailVerifiedAt: Date | null;
@@ -36,6 +39,9 @@ export function serializeUserProfile(
     fullName: user.fullName,
     phone: user.phone,
     avatarUrl: user.avatarUrl,
+    hairType: user.hairType ?? null,
+    styleNote: user.styleNote ?? null,
+    allergyNote: user.allergyNote ?? null,
     platformRole: user.platformRole as PlatformRole,
     isActive: user.isActive,
     emailVerifiedAt: user.emailVerifiedAt

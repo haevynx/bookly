@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../shared/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { ArrowRight2, Call, Sms } from 'iconsax-react-nativejs';
+import { ArrowRight2, Call, Sms } from '../../shared/components/Icons';
 import type { RootStackParamList } from '../../navigation/types';
 import {
   AnimatedPressable,

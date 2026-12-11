@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { NativeModules, TurboModuleRegistry } from 'react-native';
 import { create } from 'zustand';
 import {
   loadPersistedPrefs,
@@ -6,10 +6,27 @@ import {
   savePersistedPrefs,
 } from '../storage/tokenStorage';
 
-const DEFAULT_API_BASE_URL =
-  Platform.OS === 'android'
-    ? 'http://10.0.2.2:3000/api/v1'
-    : 'http://localhost:3000/api/v1';
+function resolveDefaultApiBaseUrl(): string {
+  // In dev (RN 0.88 Bridgeless / TurboModules), read Metro host via SourceCode.getConstants().scriptURL
+  if (__DEV__) {
+    const sourceCode = (TurboModuleRegistry.get('SourceCode') ??
+      NativeModules.SourceCode) as
+      | { scriptURL?: string; getConstants?: () => { scriptURL?: string } }
+      | undefined;
+    const scriptUrl =
+      sourceCode?.getConstants?.()?.scriptURL ?? sourceCode?.scriptURL;
+    if (typeof scriptUrl === 'string') {
+      const match = /^https?:\/\/([^/:]+)/i.exec(scriptUrl);
+      const host = match?.[1];
+      if (host) {
+        return `http://${host}:3000/api/v1`;
+      }
+    }
+  }
+  return 'http://localhost:3000/api/v1';
+}
+
+const DEFAULT_API_BASE_URL = resolveDefaultApiBaseUrl();
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type AppLanguage = 'vi' | 'en';
@@ -65,6 +82,7 @@ function persistSnapshot(state: AppState): void {
     promoUpdatesEnabled: state.promoUpdatesEnabled,
     selectedCity: state.selectedCity,
     selectedDistrict: state.selectedDistrict,
+    gpsLocation: state.gpsLocation,
     biometricLoginEnabled: state.biometricLoginEnabled,
     themePreference: state.themePreference,
     language: state.language,
@@ -110,6 +128,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         saved.selectedDistrict !== undefined
           ? saved.selectedDistrict
           : prev.selectedDistrict,
+      gpsLocation:
+        saved.gpsLocation !== undefined ? saved.gpsLocation : prev.gpsLocation,
       biometricLoginEnabled:
         saved.biometricLoginEnabled ?? prev.biometricLoginEnabled,
       themePreference: saved.themePreference ?? prev.themePreference,
@@ -145,6 +165,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       gpsLocation,
       ...(gpsLocation ? { selectedCity: null, selectedDistrict: null } : {}),
     });
+    persistSnapshot(get());
   },
   markAutoGpsAttempted: () => set({ hasAttemptedAutoGps: true }),
   setPendingSearchPreset: (pendingSearchPreset) => set({ pendingSearchPreset }),

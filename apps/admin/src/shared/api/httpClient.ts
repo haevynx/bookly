@@ -78,6 +78,7 @@ async function rawRequest<T>(
   options: {
     method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
     body?: unknown;
+    headers?: Record<string, string>;
     skipAuth?: boolean;
     retried?: boolean;
   } = {},
@@ -89,6 +90,7 @@ async function rawRequest<T>(
     ...(!options.skipAuth && accessToken
       ? { Authorization: `Bearer ${accessToken}` }
       : {}),
+    ...(options.headers ?? {}),
   };
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -128,6 +130,7 @@ export async function adminRequest<TData>(
   options?: {
     method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
     body?: unknown;
+    headers?: Record<string, string>;
     skipAuth?: boolean;
   },
 ): Promise<TData> {
@@ -144,4 +147,45 @@ export async function adminPaginatedRequest<TItem>(
   return rawRequest<
     ApiPaginatedResponse<TItem> & { meta: { unreadCount?: number } }
   >(path);
+}
+
+export async function adminUploadFile<TData>(
+  path: string,
+  file: File,
+  retried = false,
+): Promise<TData> {
+  const accessToken = useAdminAuthStore.getState().accessToken;
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    },
+    body: formData,
+  });
+
+  if (response.status === 401 && !retried) {
+    const newAccessToken = await singleFlightRefresh();
+    if (newAccessToken) {
+      return adminUploadFile<TData>(path, file, true);
+    }
+  }
+
+  const text = await response.text();
+  const parsed = text ? (JSON.parse(text) as unknown) : null;
+
+  if (!response.ok) {
+    const err = parsed as ApiErrorResponse | null;
+    throw new AdminApiError(
+      response.status,
+      err?.error?.code ?? 'HTTP_ERROR',
+      err?.error?.message ?? `HTTP ${response.status}`,
+    );
+  }
+
+  const envelope = parsed as ApiSuccessResponse<TData>;
+  return envelope.data;
 }

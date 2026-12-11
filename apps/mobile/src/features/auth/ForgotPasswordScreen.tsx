@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation } from '@tanstack/react-query';
-import { Eye, EyeSlash, TickCircle } from 'iconsax-react-nativejs';
+import { Eye, EyeSlash, TickCircle } from '../../shared/components/Icons';
 import type { RootStackParamList } from '../../navigation/types';
 import { authApi } from '../../shared/api/authApi';
 import { ApiClientError } from '../../shared/api/httpClient';

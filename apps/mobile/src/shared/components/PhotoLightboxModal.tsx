@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { Text } from './Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CloseCircle } from 'iconsax-react-nativejs';
+import { CloseCircle } from './Icons';
 import { radii, spacing } from '../theme/tokens';
 
 export interface LightboxPhoto {

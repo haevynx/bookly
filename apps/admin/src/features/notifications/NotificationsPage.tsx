@@ -1,16 +1,24 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Bell,
-  BellRinging,
-  CalendarCheck,
-  Check,
-  Checks,
+  CalendarTick,
   Clock,
-  XCircle,
-} from '@phosphor-icons/react';
+  CloseCircle,
+  Notification,
+  NotificationBing,
+  TickCircle,
+} from '../../components/ui/Icons';
 import { NotificationType } from '@bookly/shared-types';
 import { toast } from 'sonner';
-import { Badge, Button, Card, Skeleton } from '../../components/ui/primitives';
+import { PaginationBar } from '../../components/ui/PaginationBar';
+import {
+  Badge,
+  Button,
+  Card,
+  SearchInput,
+  SegmentedTabs,
+  Skeleton,
+} from '../../components/ui/primitives';
 import { cn } from '../../lib/utils';
 import { adminApi } from '../../shared/api/adminApi';
 
@@ -18,24 +26,50 @@ function notifIcon(type: NotificationType) {
   switch (type) {
     case NotificationType.BOOKING_CANCELLED:
     case NotificationType.BOOKING_REJECTED:
-      return <XCircle size={20} weight="duotone" className="text-rose-600" />;
+      return (
+        <CloseCircle
+          size={20}
+          color="currentColor"
+          variant="Bulk"
+          className="text-rose-600"
+        />
+      );
     case NotificationType.BOOKING_CONFIRMED:
       return (
-        <CalendarCheck size={20} weight="duotone" className="text-emerald-600" />
+        <CalendarTick
+          size={20}
+          color="currentColor"
+          variant="Bulk"
+          className="text-emerald-600"
+        />
       );
     default:
       return (
-        <BellRinging size={20} weight="duotone" className="text-atelier-brand" />
+        <NotificationBing
+          size={20}
+          color="currentColor"
+          variant="Bulk"
+          className="text-atelier-brand"
+        />
       );
   }
 }
 
 export function NotificationsPage() {
   const queryClient = useQueryClient();
+  const [filterMode, setFilterMode] = useState<'all' | 'unread'>('all');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 10;
 
   const query = useQuery({
-    queryKey: ['admin-notifications'],
-    queryFn: () => adminApi.listNotifications(),
+    queryKey: ['admin-notifications', filterMode, page],
+    queryFn: () =>
+      adminApi.listNotifications({
+        page,
+        limit: PAGE_SIZE,
+        unreadOnly: filterMode === 'unread',
+      }),
   });
 
   const markRead = useMutation({
@@ -54,7 +88,14 @@ export function NotificationsPage() {
   });
 
   const unread = query.data?.meta.unreadCount ?? 0;
-  const items = query.data?.data ?? [];
+  const rawItems = query.data?.data ?? [];
+  const items = search.trim()
+    ? rawItems.filter((n) =>
+        `${n.title} ${n.body}`
+          .toLowerCase()
+          .includes(search.trim().toLowerCase()),
+      )
+    : rawItems;
 
   return (
     <div className="space-y-6">
@@ -78,11 +119,32 @@ export function NotificationsPage() {
             onClick={() => markAll.mutate()}
             disabled={markAll.isPending}
           >
-            <Checks size={16} weight="bold" />
+            <TickCircle size={16} color="currentColor" variant="Bold" />
             Đánh dấu tất cả đã đọc
           </Button>
         ) : null}
       </div>
+
+      <Card className="flex-row flex-wrap items-center justify-between gap-3 p-3.5">
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="Tìm trong thông báo..."
+          className="w-full sm:w-[260px]"
+        />
+        <SegmentedTabs
+          value={filterMode}
+          onChange={(val) => {
+            setFilterMode(val);
+            setPage(1);
+          }}
+          ariaLabel="Lọc thông báo"
+          items={[
+            { key: 'all', label: 'Tất cả' },
+            { key: 'unread', label: `Chưa đọc (${unread})` },
+          ]}
+        />
+      </Card>
 
       <Card className="overflow-hidden">
         {query.isLoading ? (
@@ -94,7 +156,7 @@ export function NotificationsPage() {
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-atelier-brand-soft text-atelier-brand">
-              <Bell size={24} weight="duotone" />
+              <Notification size={24} color="currentColor" variant="Bulk" />
             </div>
             <strong className="text-base">Hộp thư thông báo trống</strong>
             <p className="text-xs text-atelier-muted">
@@ -135,7 +197,7 @@ export function NotificationsPage() {
                         {n.body}
                       </p>
                       <div className="mt-1.5 flex items-center gap-1 text-[11px] text-atelier-muted">
-                        <Clock size={12} />
+                        <Clock size={12} color="currentColor" variant="Linear" />
                         {new Date(n.createdAt).toLocaleString('vi-VN')}
                       </div>
                     </div>
@@ -146,7 +208,7 @@ export function NotificationsPage() {
                       size="sm"
                       onClick={() => markRead.mutate(n.id)}
                     >
-                      <Check size={14} weight="bold" />
+                      <TickCircle size={14} color="currentColor" variant="Linear" />
                       Đã đọc
                     </Button>
                   ) : (
@@ -157,6 +219,14 @@ export function NotificationsPage() {
             })}
           </div>
         )}
+        <PaginationBar
+          page={query.data?.meta.page ?? page}
+          totalPages={query.data?.meta.totalPages ?? 1}
+          total={query.data?.meta.total ?? items.length}
+          pageSize={PAGE_SIZE}
+          onPageChange={setPage}
+          itemLabel="thông báo"
+        />
       </Card>
     </div>
   );

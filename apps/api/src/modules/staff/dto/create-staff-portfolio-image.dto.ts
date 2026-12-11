@@ -3,7 +3,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
-  IsUrl,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -11,9 +11,12 @@ import {
 
 export class CreateStaffPortfolioImageDto {
   @ApiProperty({
-    example: 'https://images.unsplash.com/photo-1621605815971-fbc98d665033?w=600',
+    example: '/uploads/portfolio/fade-reel.mp4',
   })
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
+  @IsString()
+  @Matches(/^(\/uploads\/|https?:\/\/)/, {
+    message: 'Portfolio media URL must be a valid http(s) URL or /uploads/ path',
+  })
   @MaxLength(2048)
   url: string;
 

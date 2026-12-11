@@ -51,17 +51,11 @@ async function ensureLocationPermission(): Promise<boolean> {
   });
 }
 
-export async function getCurrentDevicePosition(): Promise<GpsReadResult> {
-  const granted = await ensureLocationPermission();
-  if (!granted) {
-    return {
-      ok: false,
-      reason: 'denied',
-      message:
-        'Chưa có quyền vị trí. Bạn có thể bật quyền GPS trong Cài đặt thiết bị.',
-    };
-  }
-
+function readSinglePosition(options: {
+  enableHighAccuracy: boolean;
+  timeout: number;
+  maximumAge: number;
+}): Promise<GpsReadResult> {
   return new Promise<GpsReadResult>((resolve) => {
     Geolocation.getCurrentPosition(
       (pos) => {
@@ -88,7 +82,7 @@ export async function getCurrentDevicePosition(): Promise<GpsReadResult> {
             ok: false,
             reason: 'timeout',
             message:
-              'Không thể lấy tín hiệu GPS kịp thời. Vui lòng thử lại ngoài trời hoặc chọn khu vực thủ công.',
+              'Không thể lấy tín hiệu GPS kịp thời. Vui lòng thử lại hoặc chọn khu vực thủ công.',
           });
           return;
         }
@@ -99,13 +93,53 @@ export async function getCurrentDevicePosition(): Promise<GpsReadResult> {
             'Thiết bị chưa bật dịch vụ định vị (GPS). Vui lòng kiểm tra lại.',
         });
       },
-      {
-        enableHighAccuracy: true,
-        timeout: 12_000,
-        maximumAge: 60_000,
-      },
+      options,
     );
   });
+}
+
+/**
+ * Two-stage fast location lookup:
+ * 1. Network/cached fix (`enableHighAccuracy: false`, 3.5s timeout, 5m cache) -> locks in <300ms indoors!
+ * 2. High-accuracy satellite fallback only if Stage 1 fails.
+ */
+export async function getCurrentDevicePosition(): Promise<GpsReadResult> {
+  const granted = await ensureLocationPermission();
+  if (!granted) {
+    return {
+      ok: false,
+      reason: 'denied',
+      message:
+        'Chưa có quyền vị trí. Bạn có thể bật quyền GPS trong Cài đặt thiết bị.',
+    };
+  }
+
+  const fastFix = await readSinglePosition({
+    enableHighAccuracy: false,
+    timeout: 3_500,
+    maximumAge: 300_000,
+  });
+  if (fastFix.ok || fastFix.reason === 'denied') {
+    return fastFix;
+  }
+
+  return readSinglePosition({
+    enableHighAccuracy: true,
+    timeout: 8_000,
+    maximumAge: 120_000,
+  });
+}
+
+/** Fast approximate distance check in meters to avoid redundant reverse-geocoding */
+export function isWithinMeters(
+  a: GpsPosition,
+  b: GpsPosition,
+  maxMeters: number,
+): boolean {
+  const dLat = (a.lat - b.lat) * 111_320;
+  const dLng =
+    (a.lng - b.lng) * 111_320 * Math.cos(((a.lat + b.lat) / 2) * (Math.PI / 180));
+  return Math.hypot(dLat, dLng) <= maxMeters;
 }
 
 export async function reverseGeocodePosition(

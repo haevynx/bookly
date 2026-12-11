@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert } from './AlertDialog';
 import { Text } from './Text';
-import { Gps, Location, TickCircle } from 'iconsax-react-nativejs';
+import { Gps, Location, TickCircle } from './Icons';
 import { useAppStore } from '../store/useAppStore';
 import { HAIRLINE, radii } from '../theme/tokens';
 import { useTheme } from '../theme/ThemeProvider';

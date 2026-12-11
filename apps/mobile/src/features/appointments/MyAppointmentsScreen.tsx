@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -18,7 +18,8 @@ import {
   LoginCurve,
   Refresh2,
   Scissor,
-} from 'iconsax-react-nativejs';
+  WifiSquare,
+} from '../../shared/components/Icons';
 import type { RootStackParamList } from '../../navigation/types';
 import { bookingsApi } from '../../shared/api/bookingsApi';
 import type { BookingDetailItem } from '../../shared/api/types';
@@ -50,6 +51,10 @@ import {
   getBookingStatusMeta,
 } from '../../shared/utils/format';
 import { canRebookBooking, rebookFromBooking } from '../../shared/utils/rebook';
+import {
+  loadOfflineBookings,
+  saveOfflineBookings,
+} from '../../shared/storage/offlineBookingCache';
 
 export function MyAppointmentsScreen(): React.JSX.Element {
   const navigation =
@@ -59,6 +64,17 @@ export function MyAppointmentsScreen(): React.JSX.Element {
   const authStatus = useAuthStore((s) => s.status);
   const [scope, setScope] = useState<'upcoming' | 'past'>('upcoming');
   const [rebookingId, setRebookingId] = useState<string | null>(null);
+  const [offlineBookings, setOfflineBookings] = useState<BookingDetailItem[]>(
+    [],
+  );
+
+  useEffect(() => {
+    void loadOfflineBookings().then((cached) => {
+      if (cached?.bookings?.length) {
+        setOfflineBookings(cached.bookings);
+      }
+    });
+  }, []);
 
   const handleRebook = async (booking: BookingDetailItem) => {
     if (rebookingId) return;
@@ -77,9 +93,26 @@ export function MyAppointmentsScreen(): React.JSX.Element {
 
   const query = useQuery({
     queryKey: ['myBookings', scope],
-    queryFn: () => bookingsApi.listMyBookings({ scope, page: 1, limit: 30 }),
+    queryFn: async () => {
+      const res = await bookingsApi.listMyBookings({
+        scope,
+        page: 1,
+        limit: 30,
+      });
+      if (scope === 'upcoming') {
+        setOfflineBookings(res.data);
+        void saveOfflineBookings(res.data);
+      }
+      return res;
+    },
     enabled: authStatus === 'authenticated',
   });
+
+  const showingOfflineFallback =
+    query.isError && scope === 'upcoming' && offlineBookings.length > 0;
+  const listData = showingOfflineFallback
+    ? offlineBookings
+    : (query.data?.data ?? []);
 
   const renderItem = ({
     item,
@@ -221,7 +254,7 @@ export function MyAppointmentsScreen(): React.JSX.Element {
 
           {query.isLoading ? (
             <CardSkeletonList count={3} />
-          ) : query.isError ? (
+          ) : query.isError && !showingOfflineFallback ? (
             <View style={styles.padded}>
               <ErrorBanner
                 message={query.error.message}
@@ -232,9 +265,33 @@ export function MyAppointmentsScreen(): React.JSX.Element {
             </View>
           ) : (
             <FlatList
-              data={query.data?.data ?? []}
+              data={listData}
               keyExtractor={(item) => item.id}
               renderItem={renderItem}
+              ListHeaderComponent={
+                showingOfflineFallback ? (
+                  <View
+                    style={[
+                      styles.offlineBanner,
+                      {
+                        backgroundColor: colors.warningSurface,
+                        borderColor: `${colors.warning}44`,
+                      },
+                    ]}
+                  >
+                    <WifiSquare size={16} color={colors.warning} variant="Bold" />
+                    <Text
+                      style={[
+                        styles.offlineBannerText,
+                        { color: colors.textPrimary },
+                      ]}
+                    >
+                      Chế độ ngoại tuyến — Đang hiển thị lịch đã lưu. Chạm vào lịch
+                      để mở mã QR check-in.
+                    </Text>
+                  </View>
+                ) : undefined
+              }
               contentContainerStyle={styles.listContent}
               showsVerticalScrollIndicator={false}
               refreshControl={
@@ -327,4 +384,20 @@ const styles = StyleSheet.create({
   },
   detailCta: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   detailCtaText: { fontSize: 13.5, fontWeight: '600' },
+  offlineBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: HAIRLINE,
+    marginBottom: 4,
+  },
+  offlineBannerText: {
+    flex: 1,
+    fontSize: 12.5,
+    lineHeight: 17,
+    fontWeight: '500',
+  },
 });

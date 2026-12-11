@@ -23,6 +23,12 @@ export interface BranchSummary {
   ratingAvg?: number;
   reviewCount?: number;
   distanceKm?: number | null;
+  hasAvailableToday?: boolean;
+  nextAvailableSlots?: Array<{
+    date: string;
+    localStartTime: string;
+    startAt: string;
+  }>;
   images?: Array<{
     id: string;
     url: string;
@@ -44,6 +50,12 @@ export interface PublicBusinessItem {
   ratingAvg?: number;
   reviewCount?: number;
   nearestDistanceKm?: number | null;
+  hasAvailableToday?: boolean;
+  nextAvailableSlots?: Array<{
+    date: string;
+    localStartTime: string;
+    startAt: string;
+  }>;
   branches: BranchSummary[];
 }
 
@@ -155,6 +167,10 @@ export interface BookingDetailItem {
   discountAmount?: number;
   totalPriceAmount: number;
   voucherCodeSnapshot?: string | null;
+  customerPackageId?: string | null;
+  packageNameSnapshot?: string | null;
+  bookedForName?: string | null;
+  bookedForPhone?: string | null;
   checkedInAt?: string | null;
   currency: string;
   paymentMethod: PaymentMethod;
@@ -183,6 +199,7 @@ export interface BookingDetailItem {
     branchRating: number;
     staffRating: number;
     comment: string | null;
+    photoUrls?: string[];
     ownerReply: string | null;
     ownerRepliedAt: string | null;
     createdAt: string;

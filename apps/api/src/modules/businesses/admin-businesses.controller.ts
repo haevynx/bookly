@@ -1,4 +1,12 @@
-import { Body, Controller, Param, ParseUUIDPipe, Patch } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Query,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOkResponse,
@@ -16,6 +24,16 @@ import { UpdateBusinessStatusDto } from './dto/update-business-status.dto';
 @Controller('admin/businesses')
 export class AdminBusinessesController {
   constructor(private readonly businessesService: BusinessesService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'List all businesses on the platform (System Admin)' })
+  @ApiOkResponse({ description: 'All platform businesses returned' })
+  async listAllBusinesses(
+    @Query('search') search?: string,
+    @Query('status') status?: string,
+  ) {
+    return this.businessesService.adminListBusinesses({ search, status });
+  }
 
   @Patch(':businessId/status')
   @ApiOperation({

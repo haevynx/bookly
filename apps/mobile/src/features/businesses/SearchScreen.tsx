@@ -4,7 +4,6 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Switch,
   View,
 } from 'react-native';
 import { Text, TextInput } from '../../shared/components/Text';
@@ -15,6 +14,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowDown2,
   ArrowRight2,
+  Clock,
   CloseCircle,
   Element3,
   Flash,
@@ -26,7 +26,7 @@ import {
   SearchNormal1,
   Setting4,
   Star1,
-} from 'iconsax-react-nativejs';
+} from '../../shared/components/Icons';
 import { BusinessCategory } from '@bookly/shared-types';
 import type { RootStackParamList } from '../../navigation/types';
 import { businessesApi } from '../../shared/api/businessesApi';
@@ -46,9 +46,11 @@ import {
   EmptyState,
   ErrorBanner,
   LargeTitleHeader,
+  ToggleSwitch,
 } from '../../shared/components/ui';
 import { useI18n } from '../../shared/i18n';
 import { useAppStore } from '../../shared/store/useAppStore';
+import { useBookingDraftStore } from '../../shared/store/useBookingDraftStore';
 import {
   type AppColorPalette,
   useTheme,
@@ -130,12 +132,16 @@ export function SearchScreen(): React.JSX.Element {
   const setSelectedLocation = useAppStore((s) => s.setSelectedLocation);
   const pendingSearchPreset = useAppStore((s) => s.pendingSearchPreset);
   const setPendingSearchPreset = useAppStore((s) => s.setPendingSearchPreset);
+  const startBookingForBranch = useBookingDraftStore(
+    (s) => s.startBookingForBranch,
+  );
 
   const [keyword, setKeyword] = useState('');
   const [category, setCategory] = useState<BusinessCategory | undefined>(
     undefined,
   );
   const [instantConfirmOnly, setInstantConfirmOnly] = useState(false);
+  const [availableTodayOnly, setAvailableTodayOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortOption>('default');
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   const [showLocationPicker, setShowLocationPicker] = useState(false);
@@ -173,6 +179,7 @@ export function SearchScreen(): React.JSX.Element {
         city: selectedCity,
         district: selectedDistrict,
         category,
+        availableTodayOnly,
         lat: refCoords.lat,
         lng: refCoords.lng,
         apiSortBy,
@@ -184,6 +191,7 @@ export function SearchScreen(): React.JSX.Element {
         city: selectedCity ?? undefined,
         district: selectedDistrict ?? undefined,
         category,
+        availableToday: availableTodayOnly || undefined,
         lat: refCoords.lat,
         lng: refCoords.lng,
         sortBy: apiSortBy,
@@ -209,14 +217,40 @@ export function SearchScreen(): React.JSX.Element {
   const activeFilterCount =
     (category ? 1 : 0) +
     (instantConfirmOnly ? 1 : 0) +
+    (availableTodayOnly ? 1 : 0) +
     (sortBy !== 'default' ? 1 : 0) +
     (selectedDistrict ? 1 : 0);
 
   const resetAllFilters = () => {
     setCategory(undefined);
     setInstantConfirmOnly(false);
+    setAvailableTodayOnly(false);
     setSortBy('default');
     setSelectedLocation(null, null);
+  };
+
+  const handleQuickSlotPress = (
+    item: PublicBusinessItem,
+    slotDate: string,
+  ) => {
+    const targetBranch =
+      item.branches.find((b) => b.hasAvailableToday) ?? item.branches[0];
+    if (!targetBranch) return;
+    startBookingForBranch(
+      {
+        id: targetBranch.id,
+        businessId: item.id,
+        businessName: item.name,
+        name: targetBranch.name,
+        addressLine: targetBranch.addressLine,
+        district: targetBranch.district,
+        city: targetBranch.city,
+        timezone: targetBranch.timezone,
+        autoConfirmBookings: Boolean(targetBranch.autoConfirmBookings),
+      },
+      slotDate,
+    );
+    navigation.navigate('ServiceSelection', { branchId: targetBranch.id });
   };
 
   const renderItem = ({
@@ -258,38 +292,12 @@ export function SearchScreen(): React.JSX.Element {
 
               <View style={styles.cardContent}>
                 <View style={styles.cardTop}>
-                  <View style={styles.metaLine}>
-                    <Text style={styles.categoryMeta}>
-                      {formatCategoryLabel(item.category)} ·{' '}
-                      {item.branches.length} cơ sở
-                    </Text>
-                    {(item.reviewCount ?? 0) > 0 ? (
-                      <View style={styles.ratingBadge}>
-                        <Star1 size={11} color="#F59E0B" variant="Bold" />
-                        <Text
-                          style={[
-                            styles.ratingBadgeText,
-                            { color: colors.textPrimary },
-                          ]}
-                        >
-                          {(item.ratingAvg ?? 0).toFixed(1)}
-                        </Text>
-                      </View>
-                    ) : null}
-                    {formatDistanceKm(item.nearestDistanceKm) ? (
-                      <Text
-                        style={[
-                          styles.distanceMeta,
-                          { color: colors.brand },
-                        ]}
-                      >
-                        {formatDistanceKm(item.nearestDistanceKm)}
-                      </Text>
-                    ) : null}
-                    {hasInstantConfirm ? (
-                      <Flash size={12} color={colors.brand} variant="Bold" />
-                    ) : null}
-                  </View>
+                  <Text
+                    style={[styles.name, { color: colors.textPrimary }]}
+                    numberOfLines={1}
+                  >
+                    {item.name}
+                  </Text>
                   <ArrowRight2
                     size={16}
                     color={colors.textMuted}
@@ -297,24 +305,118 @@ export function SearchScreen(): React.JSX.Element {
                   />
                 </View>
 
-                <Text style={[styles.name, { color: colors.textPrimary }]} numberOfLines={1}>
-                  {item.name}
-                </Text>
+                <View style={styles.metaLine}>
+                  <Text style={styles.categoryMeta} numberOfLines={1}>
+                    {formatCategoryLabel(item.category)}
+                  </Text>
+                  {(item.reviewCount ?? 0) > 0 ? (
+                    <View style={styles.ratingBadge}>
+                      <Star1 size={11} color="#F59E0B" variant="Bold" />
+                      <Text
+                        style={[
+                          styles.ratingBadgeText,
+                          { color: colors.textPrimary },
+                        ]}
+                      >
+                        {(item.ratingAvg ?? 0).toFixed(1)}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {formatDistanceKm(item.nearestDistanceKm) ? (
+                    <Text
+                      style={[
+                        styles.distanceMeta,
+                        { color: colors.brand },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {formatDistanceKm(item.nearestDistanceKm)}
+                    </Text>
+                  ) : null}
+                  {hasInstantConfirm ? (
+                    <Flash size={12} color={colors.brand} variant="Bold" />
+                  ) : null}
+                </View>
 
-                {item.branches.slice(0, 2).map((b) => (
+                {item.branches.slice(0, 1).map((b) => (
                   <View key={b.id} style={styles.addressRow}>
                     <Location
                       size={13}
                       color={colors.textMuted}
                       variant="Linear"
                     />
-                    <Text style={[styles.address, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {b.name} · {b.district}, {b.city}
+                    <Text
+                      style={[styles.address, { color: colors.textSecondary }]}
+                      numberOfLines={1}
+                    >
+                      {b.name} · {b.district}
+                      {item.branches.length > 1
+                        ? ` (+${item.branches.length - 1})`
+                        : `, ${b.city}`}
                     </Text>
                   </View>
                 ))}
               </View>
             </View>
+
+            {item.nextAvailableSlots && item.nextAvailableSlots.length > 0 ? (
+              <View
+                style={[
+                  styles.quickSlotsWrap,
+                  { borderTopColor: colors.separator },
+                ]}
+              >
+                <View style={styles.quickSlotsHeader}>
+                  <Clock
+                    size={12}
+                    color={
+                      item.hasAvailableToday ? colors.brand : colors.textMuted
+                    }
+                    variant="Bold"
+                  />
+                  <Text
+                    style={[
+                      styles.quickSlotsLabel,
+                      {
+                        color: item.hasAvailableToday
+                          ? colors.brand
+                          : colors.textSecondary,
+                      },
+                    ]}
+                  >
+                    {item.hasAvailableToday
+                      ? 'Trống hôm nay'
+                      : 'Sớm nhất ngày mai'}
+                  </Text>
+                </View>
+                <View style={styles.quickSlotsRow}>
+                  {item.nextAvailableSlots.slice(0, 4).map((slot) => (
+                    <AnimatedPressable
+                      key={`${item.id}-${slot.startAt}`}
+                      style={[
+                        styles.quickSlotPill,
+                        {
+                          backgroundColor: colors.brandSurface,
+                          borderColor: `${colors.brand}30`,
+                        },
+                      ]}
+                      onPress={() => handleQuickSlotPress(item, slot.date)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Đặt nhanh ${item.name} lúc ${slot.localStartTime}`}
+                    >
+                      <Text
+                        style={[
+                          styles.quickSlotText,
+                          { color: colors.brand },
+                        ]}
+                      >
+                        {slot.localStartTime}
+                      </Text>
+                    </AnimatedPressable>
+                  ))}
+                </View>
+              </View>
+            ) : null}
           </Card>
         </AnimatedPressable>
       </FadeInView>
@@ -488,6 +590,38 @@ export function SearchScreen(): React.JSX.Element {
             />
           </AnimatedPressable>
 
+          <AnimatedPressable
+            style={[
+              styles.chip,
+              {
+                backgroundColor: availableTodayOnly
+                  ? colors.brand
+                  : colors.surface,
+              },
+            ]}
+            onPress={() => setAvailableTodayOnly((prev) => !prev)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: availableTodayOnly }}
+          >
+            <Clock
+              size={14}
+              color={availableTodayOnly ? colors.white : colors.brand}
+              variant={availableTodayOnly ? 'Bold' : 'Linear'}
+            />
+            <Text
+              style={[
+                styles.chipText,
+                {
+                  color: availableTodayOnly
+                    ? colors.white
+                    : colors.textSecondary,
+                },
+              ]}
+            >
+              {language === 'vi' ? 'Trống hôm nay' : 'Open today'}
+            </Text>
+          </AnimatedPressable>
+
           {SEARCH_CATEGORIES.map((item) => {
             const active = category === item.value;
             return (
@@ -560,7 +694,7 @@ export function SearchScreen(): React.JSX.Element {
       (searchQuery.isFetching && !manualRefreshing) ? (
         <CardSkeletonList count={4} />
       ) : searchQuery.isError ? (
-        <View style={styles.padded}>
+        <View style={styles.errorCenterWrap}>
           <ErrorBanner
             message={searchQuery.error.message}
             onRetry={() => {
@@ -735,11 +869,10 @@ export function SearchScreen(): React.JSX.Element {
               {t.search.instantSwitchSub}
             </Text>
           </View>
-          <Switch
+          <ToggleSwitch
             value={instantConfirmOnly}
             onValueChange={setInstantConfirmOnly}
-            trackColor={{ false: colors.surfaceMuted, true: colors.brand }}
-            thumbColor={colors.white}
+            accessibilityLabel={t.search.instantSwitchTitle}
           />
         </View>
 
@@ -843,35 +976,45 @@ const styles = StyleSheet.create({
   },
   chipText: { fontSize: 13, fontWeight: '600' },
   padded: { padding: spacing.md },
+  errorCenterWrap: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingBottom: TAB_BAR_BOTTOM_INSET,
+  },
   listContent: {
     paddingHorizontal: spacing.md,
     paddingTop: 4,
     gap: 12,
     paddingBottom: TAB_BAR_BOTTOM_INSET,
   },
-  card: { padding: 14 },
+  card: { padding: 14, overflow: 'hidden' },
   cardRow: { flexDirection: 'row', gap: 14, alignItems: 'center' },
-  thumbWrap: { width: 76, height: 76 },
-  cardContent: { flex: 1, gap: 4 },
+  thumbWrap: { width: 76, height: 76, flexShrink: 0 },
+  cardContent: { flex: 1, minWidth: 0, gap: 4 },
   cardTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
   },
   metaLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
+    minWidth: 0,
   },
   categoryMeta: {
     fontSize: 12,
     fontWeight: '600',
     color: staticColors.brand,
+    flexShrink: 1,
   },
   ratingBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
+    flexShrink: 0,
   },
   ratingBadgeText: {
     fontSize: 12,
@@ -882,8 +1025,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
+    flexShrink: 0,
   },
-  name: { fontSize: 16.5, fontWeight: '700' },
+  name: { flex: 1, fontSize: 16.5, fontWeight: '700' },
   addressRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   address: { flex: 1, fontSize: 13 },
   sheetSection: { gap: 10 },
@@ -932,4 +1076,35 @@ const styles = StyleSheet.create({
   },
   sheetResetBtn: { flex: 1 },
   sheetApplyBtn: { flex: 2 },
+  quickSlotsWrap: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: HAIRLINE,
+    gap: 7,
+  },
+  quickSlotsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  quickSlotsLabel: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  quickSlotsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  quickSlotPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 10,
+    borderWidth: HAIRLINE,
+  },
+  quickSlotText: {
+    fontSize: 12,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
 });

@@ -13,7 +13,7 @@ import {
   Shop,
   Star1,
   TickCircle,
-} from 'iconsax-react-nativejs';
+} from '../../shared/components/Icons';
 import type { RootStackParamList } from '../../navigation/types';
 import { businessesApi } from '../../shared/api/businessesApi';
 import {
