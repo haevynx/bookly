@@ -24,7 +24,7 @@
 
   <p>
     <a href="#mobile-app-screenshots">Mobile App</a> •
-    <a href="#web-admin--api-screenshots">Web Admin</a> •
+    <a href="#web-admin-screenshots">Web Admin</a> •
     <a href="#highlights--engineering">Engineering</a> •
     <a href="#system-architecture">Architecture</a> •
     <a href="#quick-start">Quick Start</a> •
@@ -50,35 +50,22 @@
     </td>
     <td align="center" width="33%">
       <img src="docs/screenshots/mobile-branch-detail.png" alt="Bookly Mobile Branch Detail" width="250" /><br />
-      <sub><strong>Branch Detail &amp; Barbers</strong><br />Đánh giá xác thực, đội ngũ thợ, chính sách hủy &amp; nhắn tin</sub>
-    </td>
-  </tr>
-</table>
-
-<table align="center">
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/mobile-booking-services.png" alt="Bookly Mobile 5-Step Booking Flow" width="250" /><br />
-      <sub><strong>5-Step Booking Flow</strong><br />Chọn tối đa 5 dịch vụ, thợ, khung giờ real-time, Voucher &amp; QR</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/mobile-splash.png" alt="Bookly Mobile Branded Splash" width="250" /><br />
-      <sub><strong>Branded Precision Crest Splash</strong><br />Khởi động mượt mà, Keychain auth &amp; offline booking cache</sub>
+      <sub><strong>Branch Detail &amp; Barbers</strong><br />Đánh giá xác thực, đội ngũ thợ, chính sách hủy &amp; đặt lịch ngay</sub>
     </td>
   </tr>
 </table>
 
 ---
 
-## Web Admin & API Screenshots
+## Web Admin Screenshots
 
-*React 19 + Vite 6 + HeroUI v3 + Iconly — chụp trực tiếp từ hệ thống chạy trên dữ liệu PostgreSQL thực tế (3 chi nhánh, 10 dịch vụ, 8 chuyên viên, 175+ lịch hẹn, 46 khách hàng CRM).*
+*React 19 + Vite 6 + HeroUI v3 + Iconly — chụp trực tiếp trên dữ liệu PostgreSQL thực tế (3 chi nhánh, 10 dịch vụ, 8 chuyên viên, 308 lịch hẹn/30 ngày, 63,3 triệu ₫ doanh thu thực thu, 93 đánh giá).*
 
 <table>
   <tr>
     <td align="center" width="50%">
       <img src="docs/screenshots/admin-dashboard-dark.png" alt="Web Admin Dashboard Dark Mode" /><br />
-      <sub><strong>Executive Dashboard (Dark Mode)</strong><br />KPI SQL aggregation, biểu đồ doanh thu Spline &amp; Heatmap Giờ vàng 7×4</sub>
+      <sub><strong>Executive Dashboard (Dark Mode)</strong><br />Biểu đồ doanh thu 30 ngày (63,3M ₫), Heatmap Giờ vàng 7×4 &amp; Top dịch vụ</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/screenshots/admin-dashboard-light.png" alt="Web Admin Dashboard Light Mode" /><br />
@@ -87,18 +74,18 @@
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/admin-bookings-timeline.png" alt="Bookings Staff Timeline" /><br />
-      <sub><strong>Staff Timeline &amp; Walk-in POS</strong><br />Lịch theo cột chuyên viên, tạo lịch Walk-in 3 lớp &amp; quét QR Check-in</sub>
+      <img src="docs/screenshots/admin-bookings-timeline.png" alt="Bookings Staff Timeline Today" /><br />
+      <sub><strong>Staff Timeline — Lịch thợ hôm nay (22 lịch)</strong><br />Điều phối theo cột chuyên viên, tạo lịch Walk-in 3 lớp &amp; quét QR Check-in</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/admin-bookings-kanban.png" alt="Bookings Kanban Board" /><br />
-      <sub><strong>Bookings Kanban Board</strong><br />Luồng trạng thái Chờ duyệt → Xác nhận → Đang phục vụ → Hoàn thành</sub>
+      <img src="docs/screenshots/admin-bookings-kanban.png" alt="Full 4-Column Bookings Kanban" /><br />
+      <sub><strong>Bookings Kanban Board (Full State Machine)</strong><br />Chờ duyệt → Đã xác nhận → Đang phục vụ → Hoàn thành &amp; Quầy thu ngân POS</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
       <img src="docs/screenshots/admin-customers-crm.png" alt="Customers CRM & Loyalty" /><br />
-      <sub><strong>CRM Khách hàng, Loyalty &amp; Waitlist</strong><br />LTV trọn đời, phân khúc VIP, thẻ tích tem 5/5 &amp; sổ cái điều chỉnh tem</sub>
+      <sub><strong>CRM Khách hàng, Loyalty &amp; Waitlist</strong><br />LTV 63,3M ₫, phân khúc 43 VIP, thẻ tích tem 5/5 &amp; sổ cái kiểm toán</sub>
     </td>
     <td align="center" width="50%">
       <img src="docs/screenshots/admin-chat.png" alt="Live 1-on-1 Customer Chat" /><br />
@@ -107,22 +94,12 @@
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="docs/screenshots/admin-branches.png" alt="Branches & Operating Hours" /><br />
-      <sub><strong>Multi-Branch &amp; Operating Schedule</strong><br />Quản lý đa cơ sở, tự động xác nhận đặt lịch, ngày lễ &amp; thư viện ảnh/video</sub>
+      <img src="docs/screenshots/admin-packages.png" alt="Multi-Session Service Packages & Retention" /><br />
+      <sub><strong>Gói liệu trình &amp; Thẻ buổi (Retention)</strong><br />Combo 5–10 buổi tiết kiệm đến 21%, tự động trừ &amp; hoàn buổi khi đặt/hủy</sub>
     </td>
     <td align="center" width="50%">
-      <img src="docs/screenshots/admin-services.png" alt="3-Tier Service Pricing Matrix" /><br />
-      <sub><strong>3-Tier Service Pricing Catalog</strong><br />Giá gốc thương hiệu vs Ghi đè giá/thời lượng riêng theo chi nhánh &amp; thợ</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/admin-login.png" alt="Admin Partner Portal Login" /><br />
-      <sub><strong>Partner &amp; Admin Portal</strong><br />Đăng ký mở tiệm, quên mật khẩu OTP &amp; tự ẩn tài khoản demo ở Production</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/api-swagger.png" alt="Swagger OpenAPI 3.0 Docs" /><br />
-      <sub><strong>OpenAPI 3.0 / Swagger UI (<code>/api/docs</code>)</strong><br />Tài liệu tương tác toàn bộ <code>/api/v1</code> (mặc định tắt khi <code>NODE_ENV=production</code>)</sub>
+      <img src="docs/screenshots/admin-reviews.png" alt="Verified Customer Reviews & Replies" /><br />
+      <sub><strong>Đánh giá xác thực &amp; Phản hồi chính thức</strong><br />Chấm điểm tách biệt Tiệm/Thợ, chỉ khách đã hoàn thành lịch mới được đánh giá</sub>
     </td>
   </tr>
 </table>
@@ -227,7 +204,7 @@ bookly/
 │   ├── docker/                         # api.Dockerfile, admin.Dockerfile, nginx.admin.conf, postgres/
 │   └── scripts/                        # backup-postgres.sh (pg_dump + 14-day retention)
 ├── docs/
-│   ├── screenshots/                    # App icon, 5 Mobile captures & 10 Web Admin/Swagger captures
+│   ├── screenshots/                    # App icon, 3 Mobile captures & 8 high-impact Web Admin captures
 │   ├── architecture/                   # System Architecture & ADRs
 │   ├── business-rules/                 # Booking, Availability & Concurrency Rules
 │   ├── database/                       # ERD & PostgreSQL Schema
