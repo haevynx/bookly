@@ -23,86 +23,67 @@
   </p>
 
   <p>
-    <a href="#mobile-app-screenshots">Mobile App</a> •
-    <a href="#web-admin-screenshots">Web Admin</a> •
+    <a href="#product-showcase">Showcase</a> •
+    <a href="#mobile-app-journey">Mobile App</a> •
+    <a href="#web-admin--commercial-suite">Web Admin</a> •
     <a href="#highlights--engineering">Engineering</a> •
     <a href="#system-architecture">Architecture</a> •
     <a href="#quick-start">Quick Start</a> •
     <a href="#production-deployment-docker">Docker Prod</a>
   </p>
+
+  <br />
+
+  <img src="docs/screenshots/showcase-hero.png" alt="Bookly Ecosystem Hero — Web Admin & iOS 26 Liquid Glass Mobile App" width="100%" />
 </div>
 
 ---
 
-## Mobile App Screenshots
+## Product Showcase
 
-*Bare React Native 0.88.1 + TypeScript — 23 màn hình chuẩn Apple SwiftUI / iOS 26 Liquid Glass (`@callstack/liquid-glass`), Native Bottom Tabs và Reanimated v4.*
+> Toàn bộ giao diện bên dưới là ảnh chụp thực tế từ **Bookly Mobile (Bare React Native 0.88)** và **Bookly Web Admin (HeroUI v3)** chạy trên dữ liệu PostgreSQL thật (`3 chi nhánh · 10 dịch vụ · 8 chuyên viên · 308 lịch hẹn/30 ngày · 63,3 triệu ₫ doanh thu · 93 đánh giá`).
 
-<table>
-  <tr>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/mobile-home-dark.png" alt="Bookly Mobile Home Dark Mode" width="250" /><br />
-      <sub><strong>Home &amp; Curated Discovery (Dark)</strong><br />Khám phá gần bạn, GPS distance &amp; iOS 26 Liquid Glass Tab Bar</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/mobile-search-light.png" alt="Bookly Mobile Search & Live Slots" width="250" /><br />
-      <sub><strong>Search &amp; Live Available Slots</strong><br />Lọc chi nhánh trống hôm nay, khoảng cách km &amp; mở bản đồ</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="docs/screenshots/mobile-branch-detail.png" alt="Bookly Mobile Branch Detail" width="250" /><br />
-      <sub><strong>Branch Detail &amp; Barbers</strong><br />Đánh giá xác thực, đội ngũ thợ, chính sách hủy &amp; đặt lịch ngay</sub>
-    </td>
-  </tr>
-</table>
+### Mobile App Journey
 
----
+<p align="center">
+  <img src="docs/screenshots/showcase-mobile-journey.png" alt="Bookly Mobile App — 6-Screen End-to-End Customer Journey" width="100%" />
+</p>
 
-## Web Admin Screenshots
+### Web Admin & Commercial Suite
 
-*React 19 + Vite 6 + HeroUI v3 + Iconly — chụp trực tiếp trên dữ liệu PostgreSQL thực tế (3 chi nhánh, 10 dịch vụ, 8 chuyên viên, 308 lịch hẹn/30 ngày, 63,3 triệu ₫ doanh thu thực thu, 93 đánh giá).*
+<p align="center">
+  <img src="docs/screenshots/showcase-admin-ops.png" alt="Bookly Web Admin — Dual-Theme Analytics, Staff Timeline & 4-Column Kanban" width="100%" />
+</p>
 
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/admin-dashboard-dark.png" alt="Web Admin Dashboard Dark Mode" /><br />
-      <sub><strong>Executive Dashboard (Dark Mode)</strong><br />Biểu đồ doanh thu 30 ngày (63,3M ₫), Heatmap Giờ vàng 7×4 &amp; Top dịch vụ</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/admin-dashboard-light.png" alt="Web Admin Dashboard Light Mode" /><br />
-      <sub><strong>Executive Dashboard (Light Mode)</strong><br />Chuyển đổi Dark/Light đồng bộ token, bảng hoa hồng thợ &amp; xuất Excel <code>.xlsx</code></sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/admin-bookings-timeline.png" alt="Bookings Staff Timeline Today" /><br />
-      <sub><strong>Staff Timeline — Lịch thợ hôm nay (22 lịch)</strong><br />Điều phối theo cột chuyên viên, tạo lịch Walk-in 3 lớp &amp; quét QR Check-in</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/admin-bookings-kanban.png" alt="Full 4-Column Bookings Kanban" /><br />
-      <sub><strong>Bookings Kanban Board (Full State Machine)</strong><br />Chờ duyệt → Đã xác nhận → Đang phục vụ → Hoàn thành &amp; Quầy thu ngân POS</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/admin-customers-crm.png" alt="Customers CRM & Loyalty" /><br />
-      <sub><strong>CRM Khách hàng, Loyalty &amp; Waitlist</strong><br />LTV 63,3M ₫, phân khúc 43 VIP, thẻ tích tem 5/5 &amp; sổ cái kiểm toán</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/admin-chat.png" alt="Live 1-on-1 Customer Chat" /><br />
-      <sub><strong>Live 1-on-1 Customer Messaging</strong><br />Tư vấn kiểu tóc trực tiếp từ Mobile App &amp; mẫu trả lời nhanh</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/admin-packages.png" alt="Multi-Session Service Packages & Retention" /><br />
-      <sub><strong>Gói liệu trình &amp; Thẻ buổi (Retention)</strong><br />Combo 5–10 buổi tiết kiệm đến 21%, tự động trừ &amp; hoàn buổi khi đặt/hủy</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/admin-reviews.png" alt="Verified Customer Reviews & Replies" /><br />
-      <sub><strong>Đánh giá xác thực &amp; Phản hồi chính thức</strong><br />Chấm điểm tách biệt Tiệm/Thợ, chỉ khách đã hoàn thành lịch mới được đánh giá</sub>
-    </td>
-  </tr>
-</table>
+<br />
+
+<p align="center">
+  <img src="docs/screenshots/showcase-commercial-suite.png" alt="Bookly Commercial Suite — CRM Loyalty, Live Chat, Service Packages & Verified Reviews" width="100%" />
+</p>
+
+<details>
+<summary><b>Xem từng ảnh độ phân giải gốc (14 Full-Resolution Screenshots)</b></summary>
+<br />
+
+**Mobile App (`apps/mobile`):**
+[01. Home Dark](docs/screenshots/mobile-home-dark.png) ·
+[02. Search & Live Slots](docs/screenshots/mobile-search-light.png) ·
+[03. Branch Detail](docs/screenshots/mobile-branch-detail.png) ·
+[04. Checkout & Voucher](docs/screenshots/mobile-booking-voucher.png) ·
+[05. QR Boarding Pass](docs/screenshots/mobile-qr-checkin.png) ·
+[06. Loyalty Stamp Cards](docs/screenshots/mobile-loyalty-cards.png)
+
+**Web Admin (`apps/admin`):**
+[Dashboard Dark](docs/screenshots/admin-dashboard-dark.png) ·
+[Dashboard Light](docs/screenshots/admin-dashboard-light.png) ·
+[Staff Timeline](docs/screenshots/admin-bookings-timeline.png) ·
+[Kanban 4 Cột](docs/screenshots/admin-bookings-kanban.png) ·
+[CRM & Loyalty](docs/screenshots/admin-customers-crm.png) ·
+[Live Chat 1-1](docs/screenshots/admin-chat.png) ·
+[Gói liệu trình](docs/screenshots/admin-packages.png) ·
+[Đánh giá xác thực](docs/screenshots/admin-reviews.png)
+
+</details>
 
 ---
 
@@ -204,7 +185,7 @@ bookly/
 │   ├── docker/                         # api.Dockerfile, admin.Dockerfile, nginx.admin.conf, postgres/
 │   └── scripts/                        # backup-postgres.sh (pg_dump + 14-day retention)
 ├── docs/
-│   ├── screenshots/                    # App icon, 3 Mobile captures & 8 high-impact Web Admin captures
+│   ├── screenshots/                    # App icon, 4 Editorial Bento showcases & 14 full-res captures
 │   ├── architecture/                   # System Architecture & ADRs
 │   ├── business-rules/                 # Booking, Availability & Concurrency Rules
 │   ├── database/                       # ERD & PostgreSQL Schema
